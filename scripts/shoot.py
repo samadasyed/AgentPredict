@@ -6,7 +6,11 @@ Unlike `chromium --screenshot --virtual-time-budget=...` (which freezes the cloc
 before a WebSocket app finishes connecting), this navigates, waits real seconds so
 the live data renders, then captures.
 
-  python scripts/shoot.py <url> <out.png> <wait_seconds>
+  python scripts/shoot.py <url> <out.png> <wait_seconds> [--width N] [--height N]
+                          [--mobile] [--full]
+
+--mobile emulates a 390x844 phone (DPR 3, touch); --full captures the whole
+scrollable page instead of just the viewport.
 Needs chromium-browser + the `websockets` package.
 """
 import asyncio
@@ -19,10 +23,21 @@ import urllib.request
 
 import websockets
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
-OUT = sys.argv[2] if len(sys.argv) > 2 else "/tmp/shot.png"
-WAIT = float(sys.argv[3]) if len(sys.argv) > 3 else 8.0
-PORT = 9222
+import argparse
+
+_ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+_ap.add_argument("url", nargs="?", default="http://localhost:5173")
+_ap.add_argument("out", nargs="?", default="/tmp/shot.png")
+_ap.add_argument("wait", nargs="?", type=float, default=8.0)
+_ap.add_argument("--width", type=int, default=1440)
+_ap.add_argument("--height", type=int, default=1200)
+_ap.add_argument("--mobile", action="store_true", help="emulate a 390x844 touch phone")
+_ap.add_argument("--full", action="store_true", help="capture the full scrollable page")
+_ap.add_argument("--port", type=int, default=9222)
+ARGS = _ap.parse_args()
+
+URL, OUT, WAIT, PORT = ARGS.url, ARGS.out, ARGS.wait, ARGS.port
+WIDTH, HEIGHT = (390, 844) if ARGS.mobile else (ARGS.width, ARGS.height)
 
 
 def chromium_bin() -> str:
@@ -48,9 +63,16 @@ async def capture(ws_url: str) -> bytes:
                     return msg
 
         await cmd("Page.enable")
+        await cmd("Emulation.setDeviceMetricsOverride", {
+            "width": WIDTH, "height": HEIGHT,
+            "deviceScaleFactor": 3 if ARGS.mobile else 1,
+            "mobile": ARGS.mobile,
+        })
+        if ARGS.mobile:
+            await cmd("Emulation.setTouchEmulationEnabled", {"enabled": True})
         await cmd("Page.navigate", {"url": URL})
         await asyncio.sleep(WAIT)  # real time → WS connects + replay renders
-        res = await cmd("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False})
+        res = await cmd("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": ARGS.full})
         return base64.b64decode(res["result"]["data"])
 
 
@@ -58,7 +80,7 @@ def main():
     proc = subprocess.Popen(
         [chromium_bin(), "--headless=new", "--no-sandbox", "--disable-gpu",
          "--disable-dev-shm-usage", f"--remote-debugging-port={PORT}",
-         "--window-size=1440,1200", "about:blank"],
+         f"--window-size={WIDTH},{HEIGHT}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
