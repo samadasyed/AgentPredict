@@ -26,19 +26,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agentpredict import normalize as n
+from agentpredict.ingest.identity import DIVISION_LB
 from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord, RoundStats
 
 SOURCE = "ufcstats"
 
 _OUTCOMES = {"W/L": "a", "L/W": "b", "D/D": "draw", "NC/NC": "nc"}
-
-# Upper weight limit of each division, for telling same-named fighters apart.
-_DIVISION_LB = {
-    "Strawweight": 115, "Flyweight": 125, "Bantamweight": 135, "Featherweight": 145,
-    "Lightweight": 155, "Welterweight": 170, "Middleweight": 185, "Light Heavyweight": 205,
-    "Heavyweight": 265, "Super Heavyweight": 300,
-}
-
 
 @dataclass
 class CsvIssues:
@@ -111,7 +104,7 @@ def read(directory: Path | str) -> CsvDataset:
                 issues.placeholder_fighters.append(name)
             return key
         division = (n.parse_bout_label(bout_label).weight_class or "").replace("Women's ", "")
-        limit = _DIVISION_LB.get(division)
+        limit = DIVISION_LB.get(division)
 
         def distance(key: str) -> float:
             weight = all_fighters[key].weight_lb
