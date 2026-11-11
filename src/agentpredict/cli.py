@@ -15,6 +15,10 @@ def _cmd_migrate(args: argparse.Namespace) -> int:
     settings = load_settings()
     conn = db.connect(settings.db_path)
     applied = db.migrate(conn)
+    from agentpredict.ingest.identity import backfill_name_keys
+
+    with conn:
+        backfill_name_keys(conn)
     print(f"{settings.db_path}: " + (f"applied {', '.join(applied)}" if applied else "up to date"))
     return 0
 

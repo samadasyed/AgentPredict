@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 from dataclasses import dataclass
 
-__all__ = ["name_key", "Match", "find_fighter"]
+__all__ = ["name_key", "Match", "find_fighter", "backfill_name_keys"]
 
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
@@ -47,19 +47,25 @@ class Match:
     ambiguous: bool       # True when several matched and weight class had to decide
 
 
+def backfill_name_keys(conn: sqlite3.Connection) -> int:
+    """Set ``fighters.name_key`` wherever it is missing; returns rows updated."""
+    rows = conn.execute("SELECT fighter_id, name FROM fighters WHERE name_key IS NULL").fetchall()
+    conn.executemany(
+        "UPDATE fighters SET name_key = ? WHERE fighter_id = ?",
+        [(name_key(name), fighter_id) for fighter_id, name in rows],
+    )
+    return len(rows)
+
+
 def find_fighter(conn: sqlite3.Connection, name: str, *, weight_class: str | None = None) -> Match:
     """Find the fighter a bare name refers to, using weight class to break ties."""
     key = name_key(name)
     if not key:
         return Match(None, 0, False)
-    # Names are few thousand rows; normalising in Python keeps one definition of the key.
-    rows = [
-        (fighter_id, weight)
-        for fighter_id, fighter_name, weight in conn.execute(
-            "SELECT fighter_id, name, weight_lb FROM fighters"
-        )
-        if name_key(fighter_name) == key
-    ]
+    backfill_name_keys(conn)
+    rows = conn.execute(
+        "SELECT fighter_id, weight_lb FROM fighters WHERE name_key = ? ORDER BY fighter_id", (key,)
+    ).fetchall()
     if not rows:
         return Match(None, 0, False)
     if len(rows) == 1:
