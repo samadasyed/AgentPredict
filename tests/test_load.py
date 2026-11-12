@@ -146,3 +146,105 @@ def test_scheduled_fight_has_no_outcome(conn):
     row = conn.execute("SELECT status, outcome, duration_s FROM fights WHERE fight_id = ?",
                        (fight_id,)).fetchone()
     assert tuple(row) == ("scheduled", None, None)
+
+
+# ── several sources describing the same entities ─────────────────────────────
+
+WIKI_A = FighterRecord("wikipedia", "Alex_Pereira", "Alex Pereira")
+WIKI_B = FighterRecord("wikipedia", "Jiří_Procházka", "Jiří Procházka", stance="Southpaw")
+WIKI_EVENT = EventRecord("wikipedia", "UFC_303", "UFC 303", date(2024, 6, 29), "Paradise, Nevada",
+                         status="scheduled")
+
+
+def schedule_from_wikipedia(conn, *, reversed_order=False):
+    load.upsert_fighter(conn, WIKI_A)
+    load.upsert_fighter(conn, WIKI_B)
+    load.upsert_event(conn, WIKI_EVENT)
+    a, b = ("Jiří_Procházka", "Alex_Pereira") if reversed_order else ("Alex_Pereira", "Jiří_Procházka")
+    return load.upsert_fight(conn, FightRecord(
+        "wikipedia", "UFC_303:pereira-prochazka", "UFC_303", a, b, status="scheduled",
+        bout_label="Light Heavyweight Title Bout", card_position=1))
+
+
+def test_stats_source_attaches_to_a_bout_scheduled_from_another_source(conn):
+    scheduled_id = schedule_from_wikipedia(conn)
+    assert load_all(conn) == scheduled_id                      # linked, not duplicated
+    counts = [conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+              for t in ("fighters", "events", "fights")]
+    assert counts == [2, 1, 1]
+    row = conn.execute("SELECT * FROM fights").fetchone()
+    assert (row["status"], row["outcome"], row["method"], row["duration_s"]) == (
+        "completed", "a", "KO/TKO", 313)
+    assert row["referee"] == "Herb Dean" and row["time_format"] == "5 Rnd (5-5-5-5-5)"
+    assert conn.execute("SELECT count(*) FROM fight_round_stats").fetchone()[0] == 4
+    event = conn.execute("SELECT name, status FROM events").fetchone()
+    assert tuple(event) == ("UFC 303", "completed")            # owner keeps the name; status advances
+
+
+def test_reversed_listing_order_is_mirrored_onto_the_stored_order(conn):
+    scheduled_id = schedule_from_wikipedia(conn, reversed_order=True)
+    load_all(conn)                                             # stats source lists Pereira first
+    row = conn.execute("SELECT * FROM fights WHERE fight_id = ?", (scheduled_id,)).fetchone()
+    prochazka = load.resolve(conn, "fighter", "wikipedia", "Jiří_Procházka")
+    assert row["fighter_a_id"] == prochazka                    # stored order is permanent
+    assert row["outcome"] == "b"                               # Pereira won; he is stored as B
+    stats_owner = {r[0] for r in conn.execute(
+        "SELECT fighter_id FROM fight_round_stats WHERE sig_landed = 10 AND round = 1")}
+    assert len(stats_owner) == 2
+
+
+def test_non_owner_fills_gaps_but_conflicts_are_queued_not_applied(conn):
+    load_all(conn)                                             # 'src' owns everything, Pereira won
+    load.upsert_fighter(conn, FighterRecord("wikipedia", "Alex_Pereira", "Alex Pereira",
+                                            stance="Southpaw", nickname="Stone Hands"))
+    load.upsert_fighter(conn, WIKI_B)                          # fills Procházka's missing stance
+    load.upsert_event(conn, EventRecord("wikipedia", "UFC_303", "UFC 303", date(2024, 6, 29)))
+    load.upsert_fight(conn, FightRecord(
+        "wikipedia", "UFC_303:pereira-prochazka", "UFC_303", "Alex_Pereira", "Jiří_Procházka",
+        outcome="b", method="SUB", end_round=2, end_time_s=13))
+    pereira = conn.execute("SELECT stance, nickname FROM fighters WHERE slug = 'alex-pereira'").fetchone()
+    assert tuple(pereira) == ("Orthodox", "Poatan")
+    assert conn.execute("SELECT stance FROM fighters WHERE slug = 'jiri-prochazka'").fetchone()[0] == "Southpaw"
+    assert tuple(conn.execute("SELECT outcome, method FROM fights").fetchone()) == ("a", "KO/TKO")
+    queued = {(r["entity"], r["field"], r["held_value"], r["other_value"])
+              for r in conn.execute("SELECT * FROM data_discrepancies")}
+    assert queued == {("fighter", "stance", "Orthodox", "Southpaw"),
+                      ("fight", "outcome", "a", "b"), ("fight", "method", "KO/TKO", "SUB")}
+    load.upsert_fight(conn, FightRecord(                       # re-ingest: no duplicate queue rows
+        "wikipedia", "UFC_303:pereira-prochazka", "UFC_303", "Alex_Pereira", "Jiří_Procházka",
+        outcome="b", method="SUB", end_round=2, end_time_s=13))
+    assert conn.execute("SELECT count(*) FROM data_discrepancies").fetchone()[0] == 3
+
+
+def test_result_from_a_second_source_completes_a_scheduled_bout(conn):
+    load.upsert_fighter(conn, FIGHTER_A)
+    load.upsert_fighter(conn, FIGHTER_B)
+    load.upsert_event(conn, EventRecord("src", "e1", EVENT.name, EVENT.event_date, status="scheduled"))
+    fight_id = load.upsert_fight(conn, FightRecord("src", "f1", "e1", "fa", "fb", status="scheduled",
+                                                   time_format="5 Rnd (5-5-5-5-5)"))
+    load.upsert_fighter(conn, WIKI_A)
+    load.upsert_fighter(conn, WIKI_B)
+    load.upsert_event(conn, EventRecord("wikipedia", "UFC_303", "UFC 303", date(2024, 6, 29)))
+    load.upsert_fight(conn, FightRecord(
+        "wikipedia", "k", "UFC_303", "Jiří_Procházka", "Alex_Pereira", outcome="b",
+        method="KO/TKO", end_round=2, end_time_s=13, time_format="5 Rnd (5-5-5-5-5)"))
+    row = conn.execute("SELECT * FROM fights WHERE fight_id = ?", (fight_id,)).fetchone()
+    assert (row["status"], row["outcome"], row["method"], row["duration_s"]) == (
+        "completed", "a", "KO/TKO", 313)
+
+
+def test_same_day_events_are_told_apart_by_name(conn):
+    load.upsert_event(conn, EventRecord("src", "e-nz", "UFC Fight Night: Te Huna vs. Marquardt",
+                                        date(2014, 6, 28)))
+    load.upsert_event(conn, EventRecord("src", "e-tx", "UFC Fight Night: Swanson vs. Stephens",
+                                        date(2014, 6, 28)))
+    linked = load.upsert_event(conn, EventRecord(
+        "wikipedia", "w-tx", "UFC Fight Night: Swanson vs. Stephens", date(2014, 6, 28)))
+    assert linked == load.resolve(conn, "event", "src", "e-tx")
+    assert conn.execute("SELECT count(*) FROM events").fetchone()[0] == 2
+
+
+def test_a_cancelled_bout_is_not_reused_for_a_rebooking(conn):
+    scheduled_id = schedule_from_wikipedia(conn)
+    conn.execute("UPDATE fights SET status = 'cancelled' WHERE fight_id = ?", (scheduled_id,))
+    assert load_all(conn) != scheduled_id
