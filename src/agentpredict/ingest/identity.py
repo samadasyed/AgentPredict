@@ -83,6 +83,16 @@ def _pick(rows: list[tuple[int, float | None]], weight_class: str | None, method
     return Match(best[0], method, len(rows), True)
 
 
+def _last_bout(conn: sqlite3.Connection, fighter_id: int) -> str:
+    """ISO date of a fighter's most recent booked bout ('9999' if none: a newcomer)."""
+    row = conn.execute(
+        """SELECT MAX(e.event_date) FROM fights b JOIN events e USING (event_id)
+           WHERE b.fighter_a_id = ?1 OR b.fighter_b_id = ?1""",
+        (fighter_id,),
+    ).fetchone()
+    return row[0] or "9999"
+
+
 def _letters(key: str) -> str:
     return "".join(sorted(key.replace(" ", "")))
 
@@ -120,11 +130,13 @@ def find_fighter(
     2. **reordered** — same letters in a different arrangement, which is what
        family-name-first and spacing variants produce ('Park Jun-yong' /
        'JunYong Park').
-    3. **subset** — same first and last name, one side has extra middle names
-       ('Bruno Gustavo da Silva' / 'Bruno Silva').
-    4. **fuzzy** — same last name and a first name that differs only in its
-       vowels or by a letter or two, the signature of a second transliteration
-       ('Mehemmedeli Osmanli' / 'Mahammadali Osmanli').
+    3. **subset** — same last name, and one side is the other plus extra given
+       names ('Bruno Gustavo da Silva' / 'Bruno Silva', 'Carlos Diego
+       Ferreira' / 'Diego Ferreira').
+    4. **fuzzy** — same last name and a first name that is a short form of the
+       other ('Cam' / 'Cameron') or differs only in its vowels or by a letter
+       or two, the signature of a second transliteration ('Mehemmedeli
+       Osmanli' / 'Mahammadali Osmanli').
 
     The loose tiers (2–4) only consider fighters who were recently active as
     of ``on`` and whose listed weight is near the bout's division, and tier 4
@@ -148,13 +160,21 @@ def find_fighter(
             WHERE f.name_key = :key {unclaimed} ORDER BY f.fighter_id""",
         {"key": key, "exclude": exclude_source},
     ).fetchall()
+    cutoff = (on or date.today()) - timedelta(days=_RECENT_DAYS)
     if exact:
-        return _pick([tuple(r) for r in exact], weight_class, "exact")
+        rows = [tuple(r) for r in exact]
+        if len(rows) > 1 and on is not None:
+            # A father and son, or two eras' worth of the same name: when a date
+            # is given, only someone still active can be on that card.
+            active = [r for r in rows if _last_bout(conn, r[0]) >= cutoff.isoformat()]
+            if len(active) == 1:
+                return Match(active[0][0], "exact", 1, False)
+            rows = active or rows
+        return _pick(rows, weight_class, "exact")
 
     tokens = key.split()
     if len(tokens) < 2:
         return _NO_MATCH
-    cutoff = (on or date.today()) - timedelta(days=_RECENT_DAYS)
     pool = conn.execute(
         f"""SELECT f.fighter_id, f.name_key, f.weight_lb
             FROM fighters f
@@ -174,7 +194,7 @@ def find_fighter(
 
     def is_subset(other: str) -> bool:
         theirs = other.split()
-        if len(theirs) < 2 or theirs[0] != tokens[0] or theirs[-1] != tokens[-1]:
+        if len(theirs) < 2 or theirs[-1] != tokens[-1] or len(theirs) == len(tokens):
             return False
         short, long = sorted((tokens, theirs), key=len)
         return set(short) <= set(long)
@@ -190,6 +210,9 @@ def find_fighter(
         mine, yours = " ".join(tokens[:-1]), " ".join(theirs[:-1])
         if _skeleton(mine) == _skeleton(yours):
             return True
+        if min(len(mine), len(yours)) >= 3 and (mine.startswith(yours) or yours.startswith(mine)):
+            return True  # 'Cam' / 'Cameron'
+
         return difflib.SequenceMatcher(None, mine, yours).ratio() >= _FUZZY_FIRST_NAME
 
     fuzzy = [(fid, w) for fid, k, w in pool if same_name_respelled(k)]

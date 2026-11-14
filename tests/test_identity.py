@@ -34,17 +34,19 @@ def conn(tmp_path):
          (5, "junyong-park", "JunYong Park", 185), (6, "matthieu-duclos", "Matthieu Duclos", 185),
          (7, "mahammadali-osmanli", "Mahammadali Osmanli", 135),
          (8, "retired-guy", "Jon Retired", 170), (9, "marcin-kowal", "Marcin Kowal", 155),
-         (10, "martin-kowal", "Martin Kowal", 155)],
+         (10, "martin-kowal", "Martin Kowal", 155), (11, "diego-ferreira", "Diego Ferreira", 155),
+         (12, "cam-nelson", "Cam Nelson", None), (13, "lance-gibson", "Lance Gibson", 170),
+         (14, "lance-gibson-jr", "Lance Gibson Jr.", 155)],
     )
     conn.execute("INSERT INTO events (event_id, slug, name, event_date, status) VALUES "
                  "(1, 'recent', 'Recent', '2026-06-01', 'completed'), "
                  "(2, 'old', 'Old', '2012-06-01', 'completed')")
-    recent_pairs = [(1, 2), (3, 5), (6, 7), (9, 10)]
+    recent_pairs = [(1, 2), (3, 5), (6, 7), (9, 10), (11, 12), (14, 1)]
     for a, b in recent_pairs:
         conn.execute("INSERT INTO fights (event_id, fighter_a_id, fighter_b_id, status, outcome) "
                      "VALUES (1, ?, ?, 'completed', 'a')", (a, b))
     conn.execute("INSERT INTO fights (event_id, fighter_a_id, fighter_b_id, status, outcome) "
-                 "VALUES (2, 8, 4, 'completed', 'a')")
+                 "VALUES (2, 8, 4, 'completed', 'a'), (2, 13, 8, 'completed', 'a')")
     return conn
 
 
@@ -103,3 +105,26 @@ def test_loose_tiers_ignore_long_retired_fighters_and_distant_divisions(conn):
 
 def test_different_surnames_never_fuzzy_match(conn):
     assert find_fighter(conn, "Tahir Osmanov", weight_class="Bantamweight", on=ON).fighter_id is None
+
+
+def test_extra_leading_given_name_matches_as_subset(conn):
+    match = find_fighter(conn, "Carlos Diego Ferreira", weight_class="Lightweight", on=ON)
+    assert (match.fighter_id, match.method) == (11, "subset")
+
+
+def test_short_form_of_a_first_name_matches_as_fuzzy(conn):
+    match = find_fighter(conn, "Cameron Nelson", weight_class="Welterweight", on=ON)
+    assert (match.fighter_id, match.method) == (12, "fuzzy")
+    assert find_fighter(conn, "Ca Nelson", on=ON).fighter_id is None
+
+
+def test_a_date_separates_namesakes_from_different_eras(conn):
+    match = find_fighter(conn, "Lance Gibson Jr.", weight_class="Lightweight", on=ON)
+    assert (match.fighter_id, match.ambiguous) == (14, False)
+    assert find_fighter(conn, "Lance Gibson").ambiguous          # no date: still flagged
+
+
+def test_a_source_never_matches_a_fighter_it_already_identifies(conn):
+    conn.execute("INSERT INTO fighter_xref (source, source_key, fighter_id) VALUES ('s', 'k', 1)")
+    assert find_fighter(conn, "Chris Gutierrez", exclude_source="s").fighter_id is None
+    assert find_fighter(conn, "Chris Gutierrez", exclude_source="other").fighter_id == 1
