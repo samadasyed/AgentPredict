@@ -49,6 +49,29 @@ def _cmd_ingest_csv(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync_schedule(args: argparse.Namespace) -> int:
+    from datetime import date, timedelta
+
+    from agentpredict.fetch import Fetcher
+    from agentpredict.ingest import schedule_sync
+    from agentpredict.rawstore import RawStore
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    fetcher = Fetcher(conn, RawStore(settings.raw_dir), user_agent=settings.user_agent)
+    max_age = timedelta(minutes=args.max_age_minutes)
+    if args.page:
+        report = schedule_sync.SyncReport()
+        for page in args.page:
+            schedule_sync.sync_event_page(
+                conn, fetcher, page, today=date.today(), report=report, max_age=max_age)
+    else:
+        report = schedule_sync.sync_schedule(conn, fetcher, max_age=max_age)
+    print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="AgentPredict MMA operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -60,6 +83,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("directory", type=Path)
     p.add_argument("--issues", help="write the full list of data issues to this JSON file")
     p.set_defaults(func=_cmd_ingest_csv)
+
+    p = sub.add_parser(
+        "sync-schedule", help="update upcoming cards and recent results from Wikipedia")
+    p.add_argument("--max-age-minutes", type=int, default=60,
+                   help="reuse pages fetched within this many minutes (default 60)")
+    p.add_argument("--page", action="append", metavar="ARTICLE",
+                   help="sync only this event article (repeatable), e.g. UFC_335")
+    p.set_defaults(func=_cmd_sync_schedule)
 
     args = parser.parse_args(argv)
     return args.func(args)
