@@ -17,7 +17,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-__all__ = ["name_key", "Match", "find_fighter", "backfill_name_keys"]
+__all__ = ["name_key", "Match", "find_fighter", "backfill_name_keys", "match_tier"]
 
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
@@ -106,6 +106,37 @@ def _skeleton(text: str) -> str:
     return re.sub(r"(.)\1+", r"\1", consonants)
 
 
+def match_tier(key: str, other: str) -> str | None:
+    """How two normalised names can be the same person's, strictest tier first.
+
+    Returns 'exact', 'reordered', 'subset', 'fuzzy' (see :func:`find_fighter`)
+    or None. Pure string logic: callers decide how much context a loose tier
+    needs before it is believed.
+    """
+    if key == other:
+        return "exact" if key else None
+    mine, theirs = key.split(), other.split()
+    if len(mine) < 2 or len(theirs) < 2:
+        return None
+    if _letters(key) == _letters(other):
+        return "reordered"
+    if mine[-1] != theirs[-1]:
+        return None
+    if len(mine) != len(theirs):
+        short, long = sorted((mine, theirs), key=len)
+        return "subset" if set(short) <= set(long) else None
+    first, their_first = " ".join(mine[:-1]), " ".join(theirs[:-1])
+    if _skeleton(first) == _skeleton(their_first):
+        return "fuzzy"
+    if min(len(first), len(their_first)) >= 3 and (
+        first.startswith(their_first) or their_first.startswith(first)
+    ):
+        return "fuzzy"  # 'Cam' / 'Cameron'
+    if difflib.SequenceMatcher(None, first, their_first).ratio() >= _FUZZY_FIRST_NAME:
+        return "fuzzy"
+    return None
+
+
 def _near_division(weight: float | None, weight_class: str | None) -> bool:
     """Is a listed weight within about one division of the bout's weight class?"""
     limit = DIVISION_LB.get((weight_class or "").replace("Women's ", ""))
@@ -172,8 +203,7 @@ def find_fighter(
             rows = active or rows
         return _pick(rows, weight_class, "exact")
 
-    tokens = key.split()
-    if len(tokens) < 2:
+    if len(key.split()) < 2:
         return _NO_MATCH
     pool = conn.execute(
         f"""SELECT f.fighter_id, f.name_key, f.weight_lb
@@ -187,35 +217,15 @@ def find_fighter(
     ).fetchall()
     pool = [(fid, k, w) for fid, k, w in pool if _near_division(w, weight_class)]
 
-    letters = _letters(key)
-    reordered = [(fid, w) for fid, k, w in pool if _letters(k) == letters]
-    if reordered:
-        return _pick(reordered, weight_class, "reordered")
-
-    def is_subset(other: str) -> bool:
-        theirs = other.split()
-        if len(theirs) < 2 or theirs[-1] != tokens[-1] or len(theirs) == len(tokens):
-            return False
-        short, long = sorted((tokens, theirs), key=len)
-        return set(short) <= set(long)
-
-    subset = [(fid, w) for fid, k, w in pool if is_subset(k)]
-    if subset:
-        return _pick(subset, weight_class, "subset")
-
-    def same_name_respelled(other: str) -> bool:
-        theirs = other.split()
-        if len(theirs) != len(tokens) or theirs[-1] != tokens[-1]:
-            return False
-        mine, yours = " ".join(tokens[:-1]), " ".join(theirs[:-1])
-        if _skeleton(mine) == _skeleton(yours):
-            return True
-        if min(len(mine), len(yours)) >= 3 and (mine.startswith(yours) or yours.startswith(mine)):
-            return True  # 'Cam' / 'Cameron'
-
-        return difflib.SequenceMatcher(None, mine, yours).ratio() >= _FUZZY_FIRST_NAME
-
-    fuzzy = [(fid, w) for fid, k, w in pool if same_name_respelled(k)]
+    by_tier: dict[str, list[tuple[int, float | None]]] = {}
+    for fighter_id, other, weight in pool:
+        tier = match_tier(key, other)
+        if tier is not None:
+            by_tier.setdefault(tier, []).append((fighter_id, weight))
+    for tier in ("reordered", "subset"):
+        if tier in by_tier:
+            return _pick(by_tier[tier], weight_class, tier)
+    fuzzy = by_tier.get("fuzzy", [])
     if len(fuzzy) == 1:
         return Match(fuzzy[0][0], "fuzzy", 1, False)
     return _NO_MATCH
