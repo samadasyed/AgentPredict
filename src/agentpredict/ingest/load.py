@@ -22,7 +22,8 @@ from agentpredict import normalize
 from agentpredict.ingest.identity import find_fighter, name_key
 from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord, RoundStats
 
-__all__ = ["LoadError", "upsert_fighter", "upsert_event", "upsert_fight", "link_fighter", "resolve"]
+__all__ = ["LoadError", "upsert_fighter", "upsert_event", "upsert_fight", "link_fighter", "resolve",
+           "owner"]
 
 _STATUS_RANK = {"scheduled": 0, "cancelled": 1, "completed": 2}
 
@@ -53,7 +54,7 @@ def _iso(value) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _owner(conn: sqlite3.Connection, entity: str, entity_id: int) -> str | None:
+def owner(conn: sqlite3.Connection, entity: str, entity_id: int) -> str | None:
     """The source that first described an entity (the earliest xref row)."""
     row = conn.execute(
         f"SELECT source FROM {entity}_xref WHERE {entity}_id = ? ORDER BY rowid LIMIT 1",
@@ -103,11 +104,18 @@ def _fill_missing(conn, table: str, id_column: str, entity: str, entity_id: int,
         )
 
 
-def upsert_fighter(conn: sqlite3.Connection, rec: FighterRecord) -> int:
+def upsert_fighter(
+    conn: sqlite3.Connection, rec: FighterRecord, *, match_existing: bool = True
+) -> int:
+    """Insert or update a fighter; returns our fighter id.
+
+    ``match_existing=False`` is for callers that have already tried to match
+    the name with better context (weight class, date) and found nobody.
+    """
     values = (rec.name, rec.nickname, _iso(rec.date_of_birth), rec.height_in, rec.reach_in,
               rec.weight_lb, rec.stance)
     fighter_id = resolve(conn, "fighter", rec.source, rec.key)
-    if fighter_id is None:
+    if fighter_id is None and match_existing:
         # An existing fighter this unknown key plausibly refers to: one this
         # source has not already described under another key, matched by name
         # (see identity.find_fighter). A name shared by several is not guessed.
@@ -116,7 +124,7 @@ def upsert_fighter(conn: sqlite3.Connection, rec: FighterRecord) -> int:
             fighter_id = match.fighter_id
             link_fighter(conn, rec.source, rec.key, fighter_id, matched_by=match.method)
 
-    if fighter_id is not None and _owner(conn, "fighter", fighter_id) != rec.source:
+    if fighter_id is not None and owner(conn, "fighter", fighter_id) != rec.source:
         _fill_missing(
             conn, "fighters", "fighter_id", "fighter", fighter_id, rec.source,
             {"nickname": rec.nickname, "date_of_birth": _iso(rec.date_of_birth),
@@ -184,7 +192,7 @@ def upsert_event(conn: sqlite3.Connection, rec: EventRecord) -> int:
                 (rec.source, rec.key, event_id),
             )
 
-    if event_id is not None and _owner(conn, "event", event_id) != rec.source:
+    if event_id is not None and owner(conn, "event", event_id) != rec.source:
         _fill_missing(conn, "events", "event_id", "event", event_id, rec.source,
                       {"location": rec.location})
         _advance_status(conn, "events", "event_id", event_id, rec.status)
@@ -324,7 +332,7 @@ def upsert_fight(conn: sqlite3.Connection, rec: FightRecord) -> int:
             "INSERT INTO fight_xref (source, source_key, fight_id) VALUES (?, ?, ?)",
             (rec.source, rec.key, fight_id),
         )
-    elif _owner(conn, "fight", fight_id) == rec.source:
+    elif owner(conn, "fight", fight_id) == rec.source:
         assignments = ", ".join(f"{c} = ?" for c in _FIGHT_COLUMNS)
         conn.execute(
             f"""UPDATE fights SET {assignments},
