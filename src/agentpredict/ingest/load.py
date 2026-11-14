@@ -19,7 +19,7 @@ import sqlite3
 from dataclasses import astuple, fields
 
 from agentpredict import normalize
-from agentpredict.ingest.identity import backfill_name_keys, name_key
+from agentpredict.ingest.identity import find_fighter, name_key
 from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord, RoundStats
 
 __all__ = ["LoadError", "upsert_fighter", "upsert_event", "upsert_fight", "link_fighter", "resolve"]
@@ -108,9 +108,13 @@ def upsert_fighter(conn: sqlite3.Connection, rec: FighterRecord) -> int:
               rec.weight_lb, rec.stance)
     fighter_id = resolve(conn, "fighter", rec.source, rec.key)
     if fighter_id is None:
-        fighter_id = _match_fighter(conn, rec)
-        if fighter_id is not None:
-            link_fighter(conn, rec.source, rec.key, fighter_id)
+        # An existing fighter this unknown key plausibly refers to: one this
+        # source has not already described under another key, matched by name
+        # (see identity.find_fighter). A name shared by several is not guessed.
+        match = find_fighter(conn, rec.name, exclude_source=rec.source)
+        if match.fighter_id is not None and not match.ambiguous:
+            fighter_id = match.fighter_id
+            link_fighter(conn, rec.source, rec.key, fighter_id, matched_by=match.method)
 
     if fighter_id is not None and _owner(conn, "fighter", fighter_id) != rec.source:
         _fill_missing(
@@ -155,33 +159,17 @@ def upsert_fighter(conn: sqlite3.Connection, rec: FighterRecord) -> int:
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (slug, *values, rec.doc_id, name_key(rec.name)),
     )
-    link_fighter(conn, rec.source, rec.key, cur.lastrowid)
+    link_fighter(conn, rec.source, rec.key, cur.lastrowid, matched_by="created")
     return cur.lastrowid
 
 
-def _match_fighter(conn: sqlite3.Connection, rec: FighterRecord) -> int | None:
-    """An existing fighter this unknown key most plausibly refers to, or None.
-
-    Only a *unique* normalised-name match counts, and only among fighters this
-    source has not already described under another key — two same-named
-    fighters within one source are different people.
-    """
-    backfill_name_keys(conn)
-    matches = [
-        row[0]
-        for row in conn.execute(
-            "SELECT fighter_id FROM fighters WHERE name_key = ?", (name_key(rec.name),)
-        )
-        if not _has_xref_from(conn, "fighter", row[0], rec.source)
-    ]
-    return matches[0] if len(matches) == 1 else None
-
-
-def link_fighter(conn: sqlite3.Connection, source: str, key: str, fighter_id: int) -> None:
+def link_fighter(
+    conn: sqlite3.Connection, source: str, key: str, fighter_id: int, *, matched_by: str = "exact"
+) -> None:
     """Record that ``(source, key)`` identifies an existing fighter."""
     conn.execute(
-        "INSERT INTO fighter_xref (source, source_key, fighter_id) VALUES (?, ?, ?)",
-        (source, key, fighter_id),
+        "INSERT INTO fighter_xref (source, source_key, fighter_id, matched_by) VALUES (?, ?, ?, ?)",
+        (source, key, fighter_id, matched_by),
     )
 
 

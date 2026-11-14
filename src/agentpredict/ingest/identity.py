@@ -110,6 +110,7 @@ def find_fighter(
     *,
     weight_class: str | None = None,
     on: date | None = None,
+    exclude_source: str | None = None,
 ) -> Match:
     """Find the fighter a bare name refers to.
 
@@ -129,13 +130,23 @@ def find_fighter(
     of ``on`` and whose listed weight is near the bout's division, and tier 4
     must be unique. Callers should record ``Match.method`` so loose links can
     be audited.
+
+    ``exclude_source`` drops fighters that source already identifies under
+    some key: within one source, two keys are two different people.
     """
     key = name_key(name)
     if not key:
         return _NO_MATCH
     backfill_name_keys(conn)
+    unclaimed = (
+        "AND NOT EXISTS (SELECT 1 FROM fighter_xref x"
+        " WHERE x.fighter_id = f.fighter_id AND x.source = :exclude)"
+        if exclude_source is not None else ""
+    )
     exact = conn.execute(
-        "SELECT fighter_id, weight_lb FROM fighters WHERE name_key = ? ORDER BY fighter_id", (key,)
+        f"""SELECT f.fighter_id, f.weight_lb FROM fighters f
+            WHERE f.name_key = :key {unclaimed} ORDER BY f.fighter_id""",
+        {"key": key, "exclude": exclude_source},
     ).fetchall()
     if exact:
         return _pick([tuple(r) for r in exact], weight_class, "exact")
@@ -145,14 +156,14 @@ def find_fighter(
         return _NO_MATCH
     cutoff = (on or date.today()) - timedelta(days=_RECENT_DAYS)
     pool = conn.execute(
-        """SELECT f.fighter_id, f.name_key, f.weight_lb
-           FROM fighters f
-           WHERE f.name_key IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM fights x JOIN events e USING (event_id)
-                             WHERE (x.fighter_a_id = f.fighter_id OR x.fighter_b_id = f.fighter_id)
-                             GROUP BY 1 HAVING MAX(e.event_date) < ?)
-           ORDER BY f.fighter_id""",
-        (cutoff.isoformat(),),
+        f"""SELECT f.fighter_id, f.name_key, f.weight_lb
+            FROM fighters f
+            WHERE f.name_key IS NOT NULL {unclaimed}
+              AND NOT EXISTS (SELECT 1 FROM fights b JOIN events e USING (event_id)
+                              WHERE (b.fighter_a_id = f.fighter_id OR b.fighter_b_id = f.fighter_id)
+                              GROUP BY 1 HAVING MAX(e.event_date) < :cutoff)
+            ORDER BY f.fighter_id""",
+        {"cutoff": cutoff.isoformat(), "exclude": exclude_source},
     ).fetchall()
     pool = [(fid, k, w) for fid, k, w in pool if _near_division(w, weight_class)]
 
