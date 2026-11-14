@@ -10,14 +10,21 @@ in ``fighter_xref`` so the decision is visible and reversible.
 
 from __future__ import annotations
 
+import difflib
 import re
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 __all__ = ["name_key", "Match", "find_fighter", "backfill_name_keys"]
 
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+# Loose matching only considers fighters whose last bout was within this window.
+_RECENT_DAYS = 4 * 365
+# Minimum first-name similarity for the transliteration tier (same last name required).
+_FUZZY_FIRST_NAME = 0.85
 
 # Upper weight limit of each division, for telling same-named fighters apart.
 DIVISION_LB = {
@@ -43,8 +50,12 @@ def name_key(name: str) -> str:
 @dataclass(frozen=True)
 class Match:
     fighter_id: int | None
-    candidates: int       # how many fighters share the normalised name
-    ambiguous: bool       # True when several matched and weight class had to decide
+    method: str | None    # 'exact' | 'reordered' | 'subset' | 'fuzzy'; None when nothing matched
+    candidates: int       # how many fighters fit at the tier that matched
+    ambiguous: bool       # True when several fit and weight class had to decide
+
+
+_NO_MATCH = Match(None, None, 0, False)
 
 
 def backfill_name_keys(conn: sqlite3.Connection) -> int:
@@ -57,19 +68,10 @@ def backfill_name_keys(conn: sqlite3.Connection) -> int:
     return len(rows)
 
 
-def find_fighter(conn: sqlite3.Connection, name: str, *, weight_class: str | None = None) -> Match:
-    """Find the fighter a bare name refers to, using weight class to break ties."""
-    key = name_key(name)
-    if not key:
-        return Match(None, 0, False)
-    backfill_name_keys(conn)
-    rows = conn.execute(
-        "SELECT fighter_id, weight_lb FROM fighters WHERE name_key = ? ORDER BY fighter_id", (key,)
-    ).fetchall()
-    if not rows:
-        return Match(None, 0, False)
+def _pick(rows: list[tuple[int, float | None]], weight_class: str | None, method: str) -> Match:
+    """Choose among same-tier candidates (fighter_id, listed weight) by division."""
     if len(rows) == 1:
-        return Match(rows[0][0], 1, False)
+        return Match(rows[0][0], method, 1, False)
     limit = DIVISION_LB.get((weight_class or "").replace("Women's ", ""))
 
     def distance(row) -> float:
@@ -78,4 +80,108 @@ def find_fighter(conn: sqlite3.Connection, name: str, *, weight_class: str | Non
         return abs(row[1] - limit)
 
     best = min(rows, key=lambda row: (distance(row), row[0]))
-    return Match(best[0], len(rows), True)
+    return Match(best[0], method, len(rows), True)
+
+
+def _letters(key: str) -> str:
+    return "".join(sorted(key.replace(" ", "")))
+
+
+def _skeleton(text: str) -> str:
+    """Consonant skeleton with repeats collapsed: transliterations differ mostly in vowels.
+
+    'mehemmedeli' and 'mahammadali' both reduce to 'mhmdl'.
+    """
+    consonants = re.sub(r"[aeiouy ]", "", text)
+    return re.sub(r"(.)\1+", r"\1", consonants)
+
+
+def _near_division(weight: float | None, weight_class: str | None) -> bool:
+    """Is a listed weight within about one division of the bout's weight class?"""
+    limit = DIVISION_LB.get((weight_class or "").replace("Women's ", ""))
+    if limit is None or weight is None:
+        return True
+    return abs(weight - limit) <= 0.16 * limit
+
+
+def find_fighter(
+    conn: sqlite3.Connection,
+    name: str,
+    *,
+    weight_class: str | None = None,
+    on: date | None = None,
+) -> Match:
+    """Find the fighter a bare name refers to.
+
+    Tiers, strictest first; the first tier with any candidate decides:
+
+    1. **exact** — normalised names are equal.
+    2. **reordered** — same letters in a different arrangement, which is what
+       family-name-first and spacing variants produce ('Park Jun-yong' /
+       'JunYong Park').
+    3. **subset** — same first and last name, one side has extra middle names
+       ('Bruno Gustavo da Silva' / 'Bruno Silva').
+    4. **fuzzy** — same last name and a first name that differs only in its
+       vowels or by a letter or two, the signature of a second transliteration
+       ('Mehemmedeli Osmanli' / 'Mahammadali Osmanli').
+
+    The loose tiers (2–4) only consider fighters who were recently active as
+    of ``on`` and whose listed weight is near the bout's division, and tier 4
+    must be unique. Callers should record ``Match.method`` so loose links can
+    be audited.
+    """
+    key = name_key(name)
+    if not key:
+        return _NO_MATCH
+    backfill_name_keys(conn)
+    exact = conn.execute(
+        "SELECT fighter_id, weight_lb FROM fighters WHERE name_key = ? ORDER BY fighter_id", (key,)
+    ).fetchall()
+    if exact:
+        return _pick([tuple(r) for r in exact], weight_class, "exact")
+
+    tokens = key.split()
+    if len(tokens) < 2:
+        return _NO_MATCH
+    cutoff = (on or date.today()) - timedelta(days=_RECENT_DAYS)
+    pool = conn.execute(
+        """SELECT f.fighter_id, f.name_key, f.weight_lb
+           FROM fighters f
+           WHERE f.name_key IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM fights x JOIN events e USING (event_id)
+                             WHERE (x.fighter_a_id = f.fighter_id OR x.fighter_b_id = f.fighter_id)
+                             GROUP BY 1 HAVING MAX(e.event_date) < ?)
+           ORDER BY f.fighter_id""",
+        (cutoff.isoformat(),),
+    ).fetchall()
+    pool = [(fid, k, w) for fid, k, w in pool if _near_division(w, weight_class)]
+
+    letters = _letters(key)
+    reordered = [(fid, w) for fid, k, w in pool if _letters(k) == letters]
+    if reordered:
+        return _pick(reordered, weight_class, "reordered")
+
+    def is_subset(other: str) -> bool:
+        theirs = other.split()
+        if len(theirs) < 2 or theirs[0] != tokens[0] or theirs[-1] != tokens[-1]:
+            return False
+        short, long = sorted((tokens, theirs), key=len)
+        return set(short) <= set(long)
+
+    subset = [(fid, w) for fid, k, w in pool if is_subset(k)]
+    if subset:
+        return _pick(subset, weight_class, "subset")
+
+    def same_name_respelled(other: str) -> bool:
+        theirs = other.split()
+        if len(theirs) != len(tokens) or theirs[-1] != tokens[-1]:
+            return False
+        mine, yours = " ".join(tokens[:-1]), " ".join(theirs[:-1])
+        if _skeleton(mine) == _skeleton(yours):
+            return True
+        return difflib.SequenceMatcher(None, mine, yours).ratio() >= _FUZZY_FIRST_NAME
+
+    fuzzy = [(fid, w) for fid, k, w in pool if same_name_respelled(k)]
+    if len(fuzzy) == 1:
+        return Match(fuzzy[0][0], "fuzzy", 1, False)
+    return _NO_MATCH
