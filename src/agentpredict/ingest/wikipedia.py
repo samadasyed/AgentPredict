@@ -183,12 +183,11 @@ def parse_event_page(html: str) -> EventCard:
     if not title or not iso:
         raise ParseError("event infobox lacks a title or an ISO date")
 
+    # An event announced without any bouts yet has an infobox but no card table.
     card = tree.css_first("table.toccolours")
-    if card is None:
-        raise ParseError("event page has no fight-card table")
     bouts: list[CardBout] = []
     segment: str | None = None
-    for row in card.css("tr"):
+    for row in card.css("tr") if card is not None else ():
         headers = row.css("th")
         cells = row.css("td")
         if headers and not cells:

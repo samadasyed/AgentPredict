@@ -85,5 +85,9 @@ def test_unknown_method_and_malformed_pages_fail_loudly():
         w._method("Forfeit")
     with pytest.raises(w.ParseError):
         w.parse_event_page("<html><body><h1>x</h1></body></html>")
+    announced = ('<table class="infobox"><tr><th colspan="2">UFC 400</th></tr>'
+                 '<tr><th>Date</th><td>July 1, 2028 (<span>2028-07-01</span>)</td></tr></table>')
+    card = w.parse_event_page(announced)                 # announced, no bouts yet: not an error
+    assert (card.title, card.bouts) == ("UFC 400", ())
     with pytest.raises(w.ParseError):
         w.parse_event_list("<html><body><table><tr><th>#</th></tr></table></body></html>")
