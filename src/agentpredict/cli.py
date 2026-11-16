@@ -72,6 +72,23 @@ def _cmd_sync_schedule(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync_markets(args: argparse.Namespace) -> int:
+    from datetime import timedelta
+
+    from agentpredict.fetch import Fetcher
+    from agentpredict.markets import archive
+    from agentpredict.rawstore import RawStore
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    fetcher = Fetcher(conn, RawStore(settings.raw_dir), user_agent=settings.user_agent)
+    report = archive.sync_polymarket(conn, fetcher,
+                                     max_age=timedelta(minutes=args.max_age_minutes))
+    print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="AgentPredict MMA operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -91,6 +108,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--page", action="append", metavar="ARTICLE",
                    help="sync only this event article (repeatable), e.g. UFC_335")
     p.set_defaults(func=_cmd_sync_schedule)
+
+    p = sub.add_parser("sync-markets", help="archive Polymarket UFC moneyline prices")
+    p.add_argument("--max-age-minutes", type=int, default=5,
+                   help="reuse a listing fetched within this many minutes (default 5)")
+    p.set_defaults(func=_cmd_sync_markets)
 
     args = parser.parse_args(argv)
     return args.func(args)
