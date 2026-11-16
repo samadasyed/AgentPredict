@@ -79,7 +79,9 @@ class EventCard:
 def _text(node: LexborNode | None) -> str:
     if node is None:
         return ""
-    return " ".join(node.text(separator=" ", strip=True).split())
+    text = " ".join(node.text(separator=" ", strip=True).split())
+    # Linked words arrive as separate nodes, which leaves "Paradise, Nevada , United States".
+    return re.sub(r" ([,;])", r"\1", text)
 
 
 def _page(node: LexborNode | None) -> str | None:

@@ -25,7 +25,8 @@ def test_event_list_returns_scheduled_events_with_pages():
 def test_scheduled_card():
     card = w.parse_event_page(read("event_scheduled.html"))
     assert (card.title, card.event_date) == ("UFC 335: Oliveira vs. Lopes", date(2026, 12, 12))
-    assert card.venue == "T-Mobile Arena" and "Nevada" in card.city
+    assert card.venue == "T-Mobile Arena"
+    assert card.city == "Paradise, Nevada, United States"
     assert not card.has_results
     assert len(card.bouts) == 10
     main = card.bouts[0]
