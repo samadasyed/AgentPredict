@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% set section = 'events' %}
+{% set done = event.status == 'completed' %}
+{% block title %}{{ event.name }}{{ ' results' if done else ' forecasts and odds' }} · {{ site_name }}{% endblock %}
+{% block description %}{{ event.name }}, {{ event.event_date|long_date }}: {{ 'results for every bout' if done else 'win probabilities for every bout beside Polymarket prices' }}.{% endblock %}
+{% block canonical %}/events/{{ event.slug }}{% endblock %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <span>{{ event.name }}</span></nav>
+<header class="section-head">
+  <div>
+    <h1>{{ event.name }}</h1>
+    <p class="meta">{{ event.event_date|long_date }}{% if event.location %} · {{ event.location }}{% endif %}{% if event.status == 'cancelled' %} · <b>Cancelled</b>{% endif %}</p>
+  </div>
+  {% if not done and card %}{{ ui.legend('Left fighter', 'Right fighter') }}{% endif %}
+</header>
+{% if not card %}
+<p>No bouts have been announced for this event yet.</p>
+{% elif done %}
+{{ ui.results_table(card) }}
+{% else %}
+{{ ui.card_table(card) }}
+<p class="note">Market is the Polymarket midpoint for the left fighter; * marks a price we do not treat as a forecast (wide spread or little traded). Gap is our number minus the market’s, in percentage points. <a href="/methodology">How to read this</a></p>
+{% endif %}
+{% if cancelled %}
+<h2>Cancelled bouts</h2>
+<ul class="plain">{% for b in cancelled %}<li>{{ ui.fighter_link(b.a_slug, b.a_name) }} vs. {{ ui.fighter_link(b.b_slug, b.b_name) }} <span class="dim">{{ b.weight_class or '' }}</span></li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

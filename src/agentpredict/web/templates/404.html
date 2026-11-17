@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set noindex = true %}
+{% block title %}Not found · {{ site_name }}{% endblock %}
+{% block main %}
+<h1>Nothing at this address</h1>
+<p>There is no {{ what }} at <code>{{ path }}</code>. Try the <a href="/events">events list</a> or search for a fighter above.</p>
+{% endblock %}

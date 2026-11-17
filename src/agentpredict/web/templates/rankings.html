@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% set section = 'rankings' %}
+{% block title %}UFC {{ division }} ratings · {{ site_name }}{% endblock %}
+{% block description %}Independent Elo ratings for active UFC {{ division|lower }} fighters, computed from every UFC result since 1994.{% endblock %}
+{% block main %}
+<h1>Ratings: {{ division }}</h1>
+<nav class="pills" aria-label="Division">{% for d in divisions %}<a href="/rankings/{{ d|slug_division }}"{% if d == division %} aria-current="page"{% endif %}>{{ d }}</a>{% endfor %}</nav>
+<div class="table-scroll"><table>
+  <thead><tr><th class="num">#</th><th>Fighter</th><th class="num">Rating</th><th class="num hide-s">Peak</th><th class="num">UFC bouts</th><th class="hide-s">Last fought</th></tr></thead>
+  <tbody>{% for r in rows %}
+    {% set f = fighters[r.fighter_id] %}
+    <tr{% if r.bouts < 3 %} class="faint" title="Fewer than three UFC bouts: the rating is still mostly the starting value"{% endif %}>
+      <td class="num dim">{{ r.rank }}</td><td class="strong"><a href="/fighters/{{ f.slug }}">{{ f.name }}</a></td>
+      <td class="num">{{ r.rating|rating }}</td><td class="num hide-s dim">{{ r.peak|rating }}</td>
+      <td class="num">{{ r.bouts }}</td><td class="hide-s dim">{{ r.last_fought|short_date }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<p class="note">Results-only Elo from UFC bouts; a fighter is listed in the division of their latest bout and drops off after two years without one. Greyed rows have fewer than three UFC bouts. These are not the UFC’s official rankings. <a href="/methodology#ratings">How ratings work</a></p>
+{% endblock %}

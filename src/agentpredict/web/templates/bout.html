@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% set section = 'events' %}
+{% set a = corners[0] %}{% set b = corners[1] %}
+{% set done = bout.status == 'completed' %}
+{% set h = bout.headline %}
+{% block title %}{{ bout.a_name }} vs. {{ bout.b_name }}{{ ' result' if done else ' prediction and odds' }} · {{ bout.event_name }}{% endblock %}
+{% block description %}{{ bout.a_name }} vs. {{ bout.b_name }} at {{ bout.event_name }}: {% if done %}result, method and time{% else %}win probability, Polymarket price, ratings and career statistics{% endif %}.{% endblock %}
+{% block canonical %}{{ bout.url }}{% endblock %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> › <span>{{ bout.a_name }} vs. {{ bout.b_name }}</span></nav>
+<h1>{{ bout.a_name }} <span class="vs">vs.</span> {{ bout.b_name }}</h1>
+<p class="meta">{{ bout.weight_class or 'Catchweight' }}{% if bout.is_interim_title %} interim title bout{% elif bout.is_title_fight %} title bout{% endif %}{% if bout.scheduled_rounds %} · {{ bout.scheduled_rounds }} rounds{% endif %} · <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> · {{ bout.event_date|long_date }}</p>
+
+{% if done %}
+<p class="result">
+  {% if bout.outcome == 'a' %}<b>{{ bout.a_name }}</b> won by {{ bout.method|method|lower }}
+  {% elif bout.outcome == 'b' %}<b>{{ bout.b_name }}</b> won by {{ bout.method|method|lower }}
+  {% elif bout.outcome == 'draw' %}<b>Draw</b>{% if bout.method %} ({{ bout.method|method|lower }}){% endif %}
+  {% else %}<b>No contest</b>{% endif %}{% if bout.end_round %}, round {{ bout.end_round }}{% if bout.end_time_s is not none %} at {{ bout.end_time_s|clock }}{% endif %}{% endif %}.
+  {% if bout.method_detail %}<span class="dim">{{ bout.method_detail }}</span>{% endif %}
+</p>
+{% elif bout.status == 'cancelled' %}
+<p class="result"><b>This bout was cancelled.</b></p>
+{% endif %}
+
+{% if bout.forecasts %}
+<section class="forecasts" aria-labelledby="fc">
+  <h2 id="fc">{{ 'Forecasts before the fight' if done else 'Win probability' }}</h2>
+  {{ ui.legend(bout.a_name, bout.b_name) }}
+  {% for f in bout.forecasts %}
+  <div class="fc-row">
+    <div class="fc-label"><b>{{ f.label }}</b>
+      <span class="dim">{% if f.frozen %}frozen {{ f.as_of|utc_time }}{% elif f.as_of %}as of {{ f.as_of|utc_time }}{% elif f.note %}{{ f.note }}{% endif %}{% if f.as_of and f.note %} · {{ f.note }}{% endif %}</span></div>
+    <div class="fc-bar">{{ prob_block(f.prob_a, bout.a_name, bout.b_name, muted=not f.firm) }}</div>
+  </div>
+  {% endfor %}
+  {% if h and not done %}
+  <p class="note">{{ h.label }}: {{ bout.a_name if h.prob_a >= 0.5 else bout.b_name }} wins {{ (h.prob_a if h.prob_a >= 0.5 else 1 - h.prob_a)|gloss }}.
+  {% if h.key.startswith('rating/') %}This is the results-only Elo baseline, which is less accurate than the market; the model’s forecast replaces it once frozen. {% endif %}<a href="/methodology">Method</a></p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section aria-labelledby="tape">
+  <h2 id="tape">Tale of the tape</h2>
+  <div class="table-scroll">
+  <table class="tape">
+    <thead><tr><th class="r">{{ ui.fighter_link(a.fighter.slug, a.fighter.name) }}</th><th class="c"></th><th>{{ ui.fighter_link(b.fighter.slug, b.fighter.name) }}</th></tr></thead>
+    <tbody>
+      <tr><td class="r">{{ a.record }}</td><th class="c">UFC record{{ ' before' if done else '' }}</th><td>{{ b.record }}</td></tr>
+      <tr><td class="r">{{ a.fighter.date_of_birth|age(bout.event_date) }}</td><th class="c">Age on fight night</th><td>{{ b.fighter.date_of_birth|age(bout.event_date) }}</td></tr>
+      <tr><td class="r">{{ a.fighter.height_in|height }}</td><th class="c">Height</th><td>{{ b.fighter.height_in|height }}</td></tr>
+      <tr><td class="r">{{ a.fighter.reach_in|inches }}</td><th class="c">Reach</th><td>{{ b.fighter.reach_in|inches }}</td></tr>
+      <tr><td class="r">{{ a.fighter.stance or '–' }}</td><th class="c">Stance</th><td>{{ b.fighter.stance or '–' }}</td></tr>
+      <tr><td class="r">{{ a.rating|rating }}{% if a.rank %} <span class="dim">#{{ a.rank[0] }} {{ a.rank[1] }}</span>{% endif %}</td><th class="c">Elo rating{{ ' before' if done else '' }}</th><td>{{ b.rating|rating }}{% if b.rank %} <span class="dim">#{{ b.rank[0] }} {{ b.rank[1] }}</span>{% endif %}</td></tr>
+      {% set sa = a.stats %}{% set sb = b.stats %}
+      {% if sa or sb %}
+      <tr class="group"><td class="r dim">{{ sa.fights if sa else 0 }} bouts</td><th class="c">Career statistics from</th><td class="dim">{{ sb.fights if sb else 0 }} bouts</td></tr>
+      <tr><td class="r">{{ '%.2f'|format(sa.sig_per_min) if sa and sa.sig_per_min is not none else '–' }}</td><th class="c">Sig. strikes landed / min</th><td>{{ '%.2f'|format(sb.sig_per_min) if sb and sb.sig_per_min is not none else '–' }}</td></tr>
+      <tr><td class="r">{{ '%.2f'|format(sa.sig_absorbed_per_min) if sa and sa.sig_absorbed_per_min is not none else '–' }}</td><th class="c">Sig. strikes absorbed / min</th><td>{{ '%.2f'|format(sb.sig_absorbed_per_min) if sb and sb.sig_absorbed_per_min is not none else '–' }}</td></tr>
+      <tr><td class="r">{{ sa.sig_accuracy|pct if sa else '–' }}</td><th class="c">Sig. strike accuracy</th><td>{{ sb.sig_accuracy|pct if sb else '–' }}</td></tr>
+      <tr><td class="r">{{ '%.2f'|format(sa.td_per_15) if sa and sa.td_per_15 is not none else '–' }}</td><th class="c">Takedowns / 15 min</th><td>{{ '%.2f'|format(sb.td_per_15) if sb and sb.td_per_15 is not none else '–' }}</td></tr>
+      <tr><td class="r">{{ sa.td_defence|pct if sa and sa.td_faced else '–' }}{% if sa and sa.td_faced %} <span class="dim">of {{ sa.td_faced }}</span>{% endif %}</td><th class="c">Takedown defence</th><td>{{ sb.td_defence|pct if sb and sb.td_faced else '–' }}{% if sb and sb.td_faced %} <span class="dim">of {{ sb.td_faced }}</span>{% endif %}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+  </div>
+  {% if done %}<p class="note">Career statistics are as of today, not as of fight night.</p>{% endif %}
+</section>
+
+<div class="pair">
+{% for c in corners %}
+  <section>
+    <h2>{{ c.fighter.name }}: last {{ c.recent|length }} before this</h2>
+    {% if c.recent %}
+    <div class="table-scroll"><table>
+      <thead><tr><th>Date</th><th></th><th>Opponent</th><th>Method</th><th class="num">Rd</th></tr></thead>
+      <tbody>{% for r in c.recent %}
+        {% set side = 'a' if r.a_id == c.fighter.fighter_id else 'b' %}
+        <tr><td class="nowrap dim">{{ r.event_date|short_date }}</td>
+        <td class="strong">{{ {'draw': 'D', 'nc': 'NC'}.get(r.outcome, 'W' if r.outcome == side else 'L') }}</td>
+        <td><a href="{{ r.url }}">{{ r.b_name if side == 'a' else r.a_name }}</a></td>
+        <td>{{ r.method|method_short }}</td><td class="num">{{ r.end_round or '–' }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="dim">No UFC bouts on record: a debut.</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+
+{% if snapshot %}
+<section aria-labelledby="mkt">
+  <h2 id="mkt">Market</h2>
+  {% set flip = not snapshot.outcome0_is_a %}
+  <div class="table-scroll"><table class="narrow">
+    <thead><tr><th>Polymarket, {{ bout.a_name }} to win</th><th class="num">Bid</th><th class="num">Ask</th><th class="num">Spread</th><th class="num">Traded</th></tr></thead>
+    <tbody><tr><td class="dim">as of {{ snapshot.observed_at|utc_time }}</td>
+      <td class="num">{{ ((1 - snapshot.best_ask) if flip else snapshot.best_bid)|pct if snapshot.best_bid is not none and snapshot.best_ask is not none else '–' }}</td>
+      <td class="num">{{ ((1 - snapshot.best_bid) if flip else snapshot.best_ask)|pct if snapshot.best_bid is not none and snapshot.best_ask is not none else '–' }}</td>
+      <td class="num">{{ '%.0f pts'|format((snapshot.best_ask - snapshot.best_bid) * 100) if snapshot.best_bid is not none and snapshot.best_ask is not none else '–' }}</td>
+      <td class="num">{{ snapshot.volume|money }}</td></tr></tbody>
+  </table></div>
+  <p class="note">A price counts as the market’s forecast only when the spread is at most 4 points and at least $1,000 has traded. {% if snapshot.venue_slug %}<a href="https://polymarket.com/event/{{ snapshot.venue_slug }}" rel="noopener">View on Polymarket</a>{% endif %}</p>
+</section>
+{% endif %}
+
+{% if meetings %}
+<section><h2>Previous meetings</h2>{{ ui.results_table(meetings) }}</section>
+{% endif %}
+
+{% if ledger %}
+<section aria-labelledby="led">
+  <h2 id="led">Ledger entries</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Forecaster</th><th class="num">{{ bout.a_name }}</th><th>Issued</th><th>Entry hash</th></tr></thead>
+    <tbody>{% for f in ledger %}<tr><td>{{ f.label }}</td><td class="num">{{ '%.1f%%'|format(f.prob_a * 100) }}</td><td class="nowrap">{{ f.as_of|utc_time }}</td><td class="mono">{{ f.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set section = 'events' %}
+{% block title %}UFC events{% if year %}, {{ year }}{% endif %} · {{ site_name }}{% endblock %}
+{% block canonical %}/events{% if year and years and year != years[0] %}?year={{ year }}{% endif %}{% endblock %}
+{% block main %}
+<h1>Events</h1>
+{% if upcoming %}
+<h2>Upcoming</h2>
+<div class="table-scroll"><table>
+  <thead><tr><th>Date</th><th>Event</th><th class="hide-s">Headliner</th><th class="num">Bouts</th><th class="hide-s">Location</th></tr></thead>
+  <tbody>{% for e in upcoming %}
+  <tr><td class="nowrap">{{ e.event_date|short_date }}</td><td class="strong"><a href="/events/{{ e.slug }}">{{ e.name }}</a></td><td class="hide-s">{{ e.headliner or '–' }}</td><td class="num">{{ e.bouts or '–' }}</td><td class="hide-s dim">{{ e.location or '–' }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endif %}
+<h2>Past events{% if year %}, {{ year }}{% endif %}</h2>
+<nav class="pills" aria-label="Year">{% for y in years %}<a href="/events?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}</nav>
+<div class="table-scroll"><table>
+  <thead><tr><th>Date</th><th>Event</th><th class="num">Bouts</th><th class="hide-s">Location</th></tr></thead>
+  <tbody>{% for e in past %}
+  <tr><td class="nowrap">{{ e.event_date|short_date }}</td><td class="strong"><a href="/events/{{ e.slug }}">{{ e.name }}</a></td><td class="num">{{ e.bouts }}</td><td class="hide-s dim">{{ e.location or '–' }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Search · {{ site_name }}{% endblock %}
+{% block canonical %}/search{% endblock %}
+{% block main %}
+<h1>Search</h1>
+{% if not results %}
+<p>Type a fighter’s name, a nickname, or an event in the box above.</p>
+{% elif not results.fighters and not results.events %}
+<p>Nothing matches “{{ q }}”.</p>
+{% else %}
+{% if results.fighters %}
+<h2>Fighters</h2>
+<ul class="plain">{% for f in results.fighters %}<li><a href="/fighters/{{ f.slug }}">{{ f.name }}</a>{% if f.nickname %} <span class="dim">“{{ f.nickname }}”</span>{% endif %} <span class="dim">{{ f.bouts }} UFC bout{{ '' if f.bouts == 1 else 's' }}</span></li>{% endfor %}</ul>
+{% endif %}
+{% if results.events %}
+<h2>Events</h2>
+<ul class="plain">{% for e in results.events %}<li><a href="/events/{{ e.slug }}">{{ e.name }}</a> <span class="dim">{{ e.event_date|short_date }}</span></li>{% endfor %}</ul>
+{% endif %}
+{% endif %}
+{% endblock %}

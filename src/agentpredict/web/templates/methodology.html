@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% set section = 'methodology' %}
+{% block title %}How this works · {{ site_name }}{% endblock %}
+{% block canonical %}/methodology{% endblock %}
+{% block main %}
+<article class="prose">
+<h1>How this works</h1>
+<p class="lede">A probability is only worth reading if you can check it later. This page says where every number comes from and how each one is held to account.</p>
+
+<h2 id="reading">Reading a forecast</h2>
+<p>Every bout is drawn as one bar split between the two fighters. “62%” means that if the fight could be run many times, we would expect that fighter to win about 3 times in 5. It is not a pick, and the other fighter winning does not make it wrong; a forecaster is judged over hundreds of bouts, on the <a href="/scoreboard">scoreboard</a>.</p>
+
+<h2 id="data">Data</h2>
+<p>The database holds {{ '{:,}'.format(counts.fights) }} UFC bouts across {{ '{:,}'.format(counts.events) }} events, from {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}. The schedule, announced bouts, cancellations and results are read from Wikipedia. Round-by-round statistics are the UFC’s published fight statistics, taken from a public community dataset. Where two sources disagree about a result, the disagreement is logged for review instead of being overwritten.</p>
+
+<h2 id="ratings">Ratings</h2>
+<p>Each fighter has an Elo rating built from UFC results alone. Everyone starts at 1,500; after a bout the winner takes points from the loser, more for an upset than for an expected win. The rating knows nothing about how a fight was won, about injuries, or about fights outside the UFC, so a debutant with a long record elsewhere starts at the same 1,500 as anyone else.</p>
+<p>On its own this rating picks the winner a little over 56% of the time in our tests, well short of the market. We show it as a rating and as a baseline, and say so wherever it appears.</p>
+
+<h2 id="market">Market prices</h2>
+<p>Prices come from Polymarket, a prediction market where a contract on a fighter pays $1 if they win. The midpoint between the best bid and best offer is read as a probability. Early in fight week many books are nearly empty, so a price is treated as the market’s forecast only when the spread is at most 4 points and at least $1,000 has traded; otherwise it is shown greyed with an asterisk.</p>
+
+<h2 id="ledger">The ledger</h2>
+<p>Forecasts are appended to a ledger before each card. Every entry carries a hash of the previous one, which makes the history tamper-evident: changing or deleting an old forecast would change every hash after it. Nothing is edited after the fact, and a forecast issued after 12:00 UTC on the day of an event does not count.</p>
+
+<h2 id="grading">Grading</h2>
+<p>After each card every forecaster, the market included, is scored on the same bouts: accuracy (how often the favoured side won), log loss and the Brier score (both reward being confident when right and punish being confident when wrong). Draws, no contests and cancelled bouts are left out for everyone.</p>
+
+<h2 id="limits">What this is not</h2>
+<p>It is not betting advice and it does not claim to beat the market; published models rarely do. The aim is narrower and checkable: honest probabilities, a permanent record, and a fair comparison.</p>
+</article>
+{% endblock %}

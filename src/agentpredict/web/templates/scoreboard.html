@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set section = 'scoreboard' %}
+{% block title %}Scoreboard: who forecasts UFC fights best · {{ site_name }}{% endblock %}
+{% block canonical %}/scoreboard{% endblock %}
+{% block main %}
+<h1>Scoreboard</h1>
+<p class="lede">Every forecaster on this site is graded on the same bouts by the same rules, and the misses stay up.</p>
+{% if rows %}
+<div class="table-scroll"><table>
+  <thead><tr><th>Forecaster</th><th class="num">Bouts</th><th class="num">Events</th><th class="num" title="Share of bouts where the side given more than 50% won">Accuracy</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
+  <tbody>{% for r in rows %}<tr{% if r.n < 50 %} class="faint"{% endif %}><td class="strong">{{ r.label }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.events }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td><td class="num">{{ '%.3f'|format(r.brier) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="note">Greyed rows rest on fewer than 50 bouts, where luck dominates. Draws, no contests and cancelled bouts are excluded for everyone.</p>
+{% for r in rows if r.chart %}<section><h2>Calibration: {{ r.label }}</h2>{{ r.chart }}</section>{% endfor %}
+{% else %}
+<p><b>Nothing has been graded yet.</b> The first forecasts are frozen before the next card and scored once its results are in.</p>
+{% endif %}
+
+<h2>The rules</h2>
+<ol class="rules">
+  <li>Before a card, each forecaster’s probability for every bout is appended to a ledger. Each entry includes a hash of the entry before it, so no entry can be altered or removed without breaking the chain.</li>
+  <li>The forecast that counts is the last one issued before 12:00 UTC on the day of the event.</li>
+  <li>After the card, each forecast is scored against the official result with accuracy, log loss and the Brier score.</li>
+  <li>The market is graded as a forecaster too, using the Polymarket midpoint when the spread is at most 4 points and at least $1,000 has traded.</li>
+</ol>
+
+<h2>Ledger</h2>
+{% if ledger.entries %}
+<p>{{ ledger.entries }} entries on {{ ledger.bouts }} bouts, {{ ledger.first_at|utc_time }} to {{ ledger.last_at|utc_time }}. Head: <span class="mono">{{ ledger.head }}</span></p>
+<div class="table-scroll"><table>
+  <thead><tr><th>Issued</th><th>Bout</th><th>Forecaster</th><th class="num">Left fighter</th><th class="hide-s">Entry hash</th></tr></thead>
+  <tbody>{% for e in entries %}<tr><td class="nowrap dim">{{ e.issued_at|utc_time }}</td><td><a href="/events/{{ e.event_slug }}/{{ e.a_slug }}-vs-{{ e.b_slug }}">{{ e.a_name }} vs. {{ e.b_name }}</a></td><td>{{ e.forecaster }}</td><td class="num">{{ '%.1f%%'|format(e.prob_a * 100) }}</td><td class="mono hide-s">{{ e.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<p>The ledger is empty.</p>
+{% endif %}
+{% endblock %}
