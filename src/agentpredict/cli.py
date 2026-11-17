@@ -89,6 +89,14 @@ def _cmd_sync_markets(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    uvicorn.run("agentpredict.web.app:create_app", factory=True, host=args.host, port=args.port,
+                proxy_headers=False, server_header=False)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="AgentPredict MMA operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -113,6 +121,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-age-minutes", type=int, default=5,
                    help="reuse a listing fetched within this many minutes (default 5)")
     p.set_defaults(func=_cmd_sync_markets)
+
+    p = sub.add_parser("serve", help="run the website (loopback by default)")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="address to bind (default 127.0.0.1; put a proxy in front for public use)")
+    p.add_argument("--port", type=int, default=8600)
+    p.set_defaults(func=_cmd_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)
