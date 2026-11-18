@@ -91,3 +91,71 @@ per-host spacing, bounded retries, and conditional revalidation, and records
 every fetch. This makes good behaviour the default rather than something each
 scraper must remember, and it makes ingestion idempotent and resumable: an
 interrupted backfill re-run costs zero requests for documents already held.
+
+## D-006 — No access-control bypass; schedule from Wikipedia, prices from Polymarket
+
+**Status:** accepted for schedule, results and prices; the statistics source for new fights is an open owner decision (`DATA_SOURCES.md`)
+
+ufcstats.com now serves a JavaScript proof-of-work page to automated readers.
+We do not solve or route around it. Upcoming cards and results come from
+Wikipedia (CC BY-SA 4.0, attribution in the site footer); market prices come
+from Polymarket's public Gamma API. Historical per-round statistics were
+loaded once from a third-party CSV mirror for development only.
+
+Rejected: headless-browser solving of the wall (bypasses an access control);
+scraping ufc.com, ESPN, Tapology or Sherdog (terms forbid it or the site
+refuses automated fetches).
+
+## D-007 — First source to describe an entity owns it; disagreements are queued, not overwritten
+
+**Status:** accepted
+
+Each fighter, event and bout is owned by the first source that described it.
+Later sources may fill empty fields and may complete a scheduled bout with its
+result; where they disagree with a stored value the difference is written to
+`data_discrepancies` for review and the stored value stands.
+
+A bout's stored fighter order is permanent, because every ledger entry's
+`prob_a` refers to it. A source that lists the fighters the other way round is
+mirrored on the way in. A bout first seen with its result is stored in name
+order, so that the listing order (winners are usually listed first) can never
+leak the outcome into a feature.
+
+Rejected: last-writer-wins (silent data churn, and a reversed listing would
+flip the meaning of published probabilities); a fixed source-priority table
+(no single source is best for every field).
+
+## D-008 — Fighter identity is matched in tiers, and loose tiers are constrained
+
+**Status:** accepted
+
+Names are matched exact → same words reordered → same surname with extra given
+names → same surname with a respelled first name. The loose tiers apply only
+to fighters active in the last four years and near the bout's weight class,
+must be unique, and record the tier used in `fighter_xref.matched_by` so every
+loose link can be audited. Exact namesakes are split by era.
+
+Rejected: a single fuzzy-similarity threshold (merges unrelated fighters who
+share a common surname); manual mapping only (does not scale to a weekly card).
+
+## D-009 — A market price counts as a forecast only when the quote is firm
+
+**Status:** accepted
+
+A Polymarket moneyline is graded as the market's forecast only if the bid–ask
+spread is at most 0.04 and at least $1,000 has traded; the probability is the
+midpoint. Anything else is archived and shown flagged, never scored. Without
+the rule, an empty order book would be graded as if it were an opinion.
+
+## D-010 — Forecasts lock at 12:00 UTC on the day of the event
+
+**Status:** accepted
+
+For grading, each forecaster's entry for a bout is the last one issued before
+12:00 UTC on the event date, hours before the first walkout anywhere in the
+world. One fixed rule for every forecaster, with no dependence on unreliable
+per-bout start times.
+
+Until a card's model forecasts are in the ledger, the site shows the
+results-only Elo number, labelled as a rating estimate; that number is never
+graded.
