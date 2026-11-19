@@ -89,6 +89,19 @@ def _cmd_sync_markets(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_forecast(args: argparse.Namespace) -> int:
+    from agentpredict import forecasting, ledger
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    report = forecasting.issue(conn, [forecasting.market_source], dry_run=args.dry_run)
+    head = ledger.head(conn)
+    print(json.dumps({**report.as_dict(), "dry_run": args.dry_run,
+                      "ledger_head": head[1] if head else None}, indent=2))
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -121,6 +134,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-age-minutes", type=int, default=5,
                    help="reuse a listing fetched within this many minutes (default 5)")
     p.set_defaults(func=_cmd_sync_markets)
+
+    p = sub.add_parser(
+        "forecast", help="append new or changed forecasts for upcoming bouts to the ledger")
+    p.add_argument("--dry-run", action="store_true", help="show what would be issued; write nothing")
+    p.set_defaults(func=_cmd_forecast)
 
     p = sub.add_parser("serve", help="run the website (loopback by default)")
     p.add_argument("--host", default="127.0.0.1",
