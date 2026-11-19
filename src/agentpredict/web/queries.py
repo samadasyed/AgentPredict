@@ -6,14 +6,12 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
+from agentpredict.forecasting import LOCK_TIME
 from agentpredict.ingest.identity import name_key
 from agentpredict.markets import archive
 
 __all__ = ["BoutLine", "ForecastLine", "Record"]
 
-# The latest forecast issued before this time on the event's date is the one graded.
-# Noon UTC is before the first bout of any card the UFC has run, in any time zone.
-LOCK_TIME = "T12:00:00Z"
 
 _BOUT_SQL = """
 SELECT f.fight_id, f.event_id, f.card_position, f.weight_class, f.is_title_fight,
