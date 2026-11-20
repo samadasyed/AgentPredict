@@ -47,8 +47,9 @@ Why this and not "AI UFC predictions":
 
 ## What we deliberately do not build (and why)
 
-- **AI chat** — per-query cost, abuse surface, hallucination risk on a site
-  whose asset is accuracy; no evidence it retains anyone.
+- **AI chat on the free site** — per-query cost, abuse surface, hallucination
+  risk on a site whose asset is accuracy; no evidence it retains anyone. A
+  metered, paid version is a different proposition (see "Supporter tier").
 - **Paywalled or blurred picks; ROI / "units" claims** — destroys the trust
   the strategy rests on, and variance humiliates ROI claims within a season.
 - **Other promotions, translations, accounts, pick'em, forums, news
@@ -93,14 +94,64 @@ bout pages.
 ## Monetization (later, in order of feasibility)
 
 1. Nothing until there is an audience and a season of ledger.
-2. Sponsorship / a paid data tier (bulk history, higher-rate API, commercial
+2. A supporter tier that pays for its own frontier-AI and data costs (below).
+3. Sponsorship / a paid data tier (bulk history, higher-rate API, commercial
    licence) once the open data has users.
-3. Prediction-market referrals where terms allow; sportsbook affiliates only
+4. Prediction-market referrals where terms allow; sportsbook affiliates only
    with state-by-state licensing care — not early.
 
 Betting-adjacent hygiene from day one: 18+/21+ and responsible-gambling
 notice, "information, not advice", no guarantees, affiliate disclosure if ever
 relevant.
+
+## Supporter tier (owner direction: better AI and data are welcome if they pay for themselves)
+
+The owner is open to a paid tier whose revenue funds frontier-model usage and
+better data, provided the site stays cheap to run and needs little attention.
+The shape that fits those constraints:
+
+**What stays free, always:** every forecast, the ledger, the scoreboard,
+ratings, fighter and event pages. The product's claim is that the record is
+public; a paywall in front of it would undo that.
+
+**What a subscriber pays for** (things with a real per-use cost, or depth
+beyond what a casual reader wants):
+
+| Feature | Why it is paid | Cost shape |
+|---|---|---|
+| "Ask the data": questions answered by a frontier model that can only read our database and must cite the rows it used | Per-question model cost | Variable, metered per subscriber |
+| Long-form matchup report on request: styles, paths to victory, where the model and market disagree and why | A long frontier-model call per report | Variable, metered |
+| Alerts: a forecast or market price moves past a threshold; a card's forecasts are frozen | Sending cost and an account | Near zero |
+| Bulk downloads and a higher-rate JSON API | Bandwidth, and the commercial value of the data | Near zero |
+
+**Rules that keep it a side project:**
+
+1. *It cannot lose money.* Each subscriber gets a monthly allowance sized so
+   that using all of it costs well under the subscription price, measured from
+   real token counts before launch, and the model provider's own monthly
+   spending limit is set below expected revenue. When either runs out, the
+   feature says so and waits for the next month; nothing fails over to a bill.
+2. *Models explain; they never forecast.* Probabilities still come only from
+   the backtested model (D-004). The frontier model is given the numbers and
+   the rows, and its output is checked against them.
+3. *No hand-holding.* Payments, tax, invoices, refunds and cancellation run
+   through a hosted checkout and customer portal, preferably a merchant of
+   record so sales tax and VAT are not the owner's problem. No support inbox
+   is promised beyond the portal.
+4. *No picks for sale.* Nothing is marketed as betting advice, units, or
+   return on investment. Check the payment provider's rules on
+   gambling-adjacent businesses before applying.
+
+**Shared AI content needs no tier at all.** One preview per bout and one
+report card per event is a fixed, small number of model calls per card,
+whoever reads them. If a frontier model writes noticeably better previews
+than the local one, the first few subscribers cover that for everyone.
+
+**Order of work:** (1) a "notify me" email box for the supporter tier on the
+free site, to measure demand at no cost; (2) a season of graded cards, since
+nobody pays a forecaster without a record; (3) accounts and billing only once
+the list justifies it. Needs from the owner at step 3: a payment account in
+his name, a model API key with a spending limit, and a price.
 
 ## Longer-term opportunities
 
