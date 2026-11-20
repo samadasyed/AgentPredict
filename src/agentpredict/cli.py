@@ -110,6 +110,23 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_load_odds(args: argparse.Namespace) -> int:
+    from agentpredict.ingest import kaggle_odds
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    report = kaggle_odds.load(conn, args.csv)
+    print(json.dumps(report.summary(), indent=2))
+    if args.report:
+        Path(args.report).write_text(json.dumps(
+            {"summary": report.summary(), "unmatched": report.unmatched,
+             "duplicate_fight": report.duplicate_fight,
+             "winner_disagrees": report.winner_disagrees}, indent=2) + "\n")
+        print(f"match report written to {args.report}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="AgentPredict MMA operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -145,6 +162,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="address to bind (default 127.0.0.1; put a proxy in front for public use)")
     p.add_argument("--port", type=int, default=8600)
     p.set_defaults(func=_cmd_serve)
+
+    p = sub.add_parser("load-odds", help="load historical moneylines (Kaggle ultimate-ufc CSV)")
+    p.add_argument("csv", type=Path)
+    p.add_argument("--report", help="write unmatched and suspect rows to this JSON file")
+    p.set_defaults(func=_cmd_load_odds)
 
     args = parser.parse_args(argv)
     return args.func(args)
