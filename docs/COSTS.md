@@ -149,6 +149,9 @@ Considered in the reports and **not** being requested:
    permitted free source supplies the same thing.
 3. **Every request states a measurable benefit**: what it buys, what happens
    without it, and how we will know it was worth it.
+4. **Paid features pay for themselves.** Better data or frontier-model usage
+   is welcome when revenue from the people using it covers it, with a hard cap
+   so a busy month cannot produce a bill (`PRODUCT.md`, "Supporter tier").
 
 Two lessons from the v1 audit sit behind these. Its paid features lapsed for
 two months while its health check stayed green, and it never logged its Gemini

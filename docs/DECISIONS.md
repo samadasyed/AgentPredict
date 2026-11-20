@@ -159,3 +159,19 @@ per-bout start times.
 Until a card's model forecasts are in the ledger, the site shows the
 results-only Elo number, labelled as a rating estimate; that number is never
 graded.
+
+## D-011 — Frontier models are allowed where a paying user covers the call
+
+**Status:** accepted in principle (owner direction); nothing built
+
+Amends D-004. Hosted frontier models may be used for features inside a paid
+tier, and for a fixed number of shared write-ups per card, on three
+conditions: the cost is capped per subscriber and in total below revenue; the
+feature degrades to "allowance used" rather than to a bill; and the model
+never produces or adjusts a probability. The free site must keep working with
+no hosted model at all. Design in `PRODUCT.md`, "Supporter tier".
+
+Rejected: frontier-model features on the free site (unbounded cost — the
+legacy system's AI panel died when its prepaid credits ran out and nobody
+noticed); paywalling forecasts (removes the public record the product is
+built on).
