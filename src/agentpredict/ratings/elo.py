@@ -47,6 +47,9 @@ class EloConfig:
     new_fighter_decay: float = 4.0
     # Update multiplier by method of victory; methods not listed use 1.0.
     method_multipliers: Mapping[str, float] = field(default_factory=dict)
+    # The winner's score by method of victory; methods not listed score 1.0 and
+    # the loser gets the complement. A split decision at 0.6 says "barely won".
+    outcome_scores: Mapping[str, float] = field(default_factory=dict)
     # Regress toward ``initial`` after a layoff: each full year beyond the grace
     # period removes this fraction of the distance from the mean.
     inactivity_grace_days: int = 365
@@ -126,7 +129,11 @@ class EloSystem:
             # No evidence about relative skill, but the fighters were active.
             post_a, post_b = pre_a, pre_b
         else:
-            surprise = _SCORE_A[bout.outcome] - expected_a
+            score_a = _SCORE_A[bout.outcome]
+            if bout.outcome != DRAW and bout.method and bout.method in cfg.outcome_scores:
+                winner_score = cfg.outcome_scores[bout.method]
+                score_a = winner_score if bout.outcome == WIN_A else 1 - winner_score
+            surprise = score_a - expected_a
             weight = cfg.method_multipliers.get(bout.method, 1.0) if bout.method else 1.0
             post_a = pre_a + self._k(n_a) * weight * surprise
             post_b = pre_b - self._k(n_b) * weight * surprise
