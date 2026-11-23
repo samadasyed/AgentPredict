@@ -268,3 +268,42 @@ def test_build_state_describes_a_future_matchup_like_the_table_would(league):
     _, _, diff, context = builder.features(Matchup.of(league.bouts[k]))
     table = build(league)
     assert same(diff, table.diff[k]) and same(context, table.context[k])
+
+
+# ── the performance score: a post-fight label and a rating input ─────────────
+
+
+def test_performance_score_is_antisymmetric_and_rewards_dominance():
+    dominant, beaten = _line(80, 120, td_l=3, td_a=4, kd=1, ctrl=200), _line(20, 90)
+    score = F.performance_score(dominant, beaten, 900)
+    assert score > 0.9
+    assert F.performance_score(beaten, dominant, 900) == pytest.approx(1 - score)
+    assert F.performance_score(beaten, beaten, 900) == pytest.approx(0.5)
+
+
+def test_performance_rating_credits_how_the_bout_went_not_only_who_won():
+    d = date(2020, 1, 1)
+    bouts = [_bout(1, 1, 2, d, method="S-DEC", duration=900),
+             _bout(2, 3, 4, d, method="S-DEC", duration=900),
+             _bout(3, 1, 3, d + timedelta(days=90))]
+    stats = {1: {1: _line(80, 120, kd=1), 2: _line(20, 90)},     # fighter 1 won and dominated
+             2: {3: _line(20, 90), 4: _line(80, 120, kd=1)}}     # fighter 3 won but was dominated
+    table = build_feature_table(bouts, {}, stats)
+    perf, elo = FIGHTER_FEATURES.index("perf"), FIGHTER_FEATURES.index("elo")
+    assert table.fighter_a[2, elo] == pytest.approx(table.fighter_b[2, elo])   # same results …
+    assert table.fighter_a[2, perf] > 1500 > table.fighter_b[2, perf]          # … different bouts
+    assert table.performance[0] > 0.9 and table.performance[1] < 0.1
+    assert np.isnan(table.performance[2])                                      # no statistics
+
+
+def test_bouts_without_statistics_still_update_records_and_ratings():
+    d = date(2020, 1, 1)
+    bouts = [_bout(1, 1, 2, d), _bout(2, 1, 2, d + timedelta(days=60))]
+    table = build_feature_table(bouts, {}, {})
+    names = FIGHTER_FEATURES
+    assert table.fighter_a[1, names.index("log_bouts")] == pytest.approx(np.log(2))
+    assert table.fighter_a[1, names.index("elo")] > 1500 > table.fighter_b[1, names.index("elo")]
+    assert table.fighter_a[1, names.index("perf")] > 1500
+    # With no statistics anywhere, every rate is the (empty) prior for both fighters.
+    rates = [i for i, n in enumerate(DIFF_FEATURES) if n[:4] in ("d_c_", "d_w_", "d_a_")]
+    assert not table.diff[1, rates].any() and np.isfinite(table.diff).all()

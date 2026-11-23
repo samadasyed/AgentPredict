@@ -49,6 +49,7 @@ from agentpredict.ratings.elo import Bout, EloConfig, EloSystem
 from agentpredict.ratings.glicko import GlickoConfig, GlickoSystem
 
 __all__ = [
+    "DECISION_SCORES",
     "FeatureConfig",
     "FighterAttributes",
     "Matchup",
@@ -187,7 +188,7 @@ _ADJ_MIRROR = np.array([_RATE_NAMES.index(r[4]) for r in _RATES if r[4]])
 _ADJ_NAMES = tuple(_RATE_NAMES[i] for i in _ADJ)
 
 _BASE_FEATURES = (
-    "elo", "glicko", "glicko_rd",
+    "elo", "glicko", "glicko_rd", "perf",
     "log_bouts", "debut", "log_minutes", "log_five_round_bouts", "log_title_bouts",
     "years_in_ufc",
     "win_rate", "ko_win_rate", "sub_win_rate", "dec_win_rate",
@@ -221,6 +222,11 @@ _NEUTRAL_LAYOFF_DAYS = 180.0
 
 # ── configuration ────────────────────────────────────────────────────────────
 
+# How much of a win a decision is worth to the rating systems. The values are
+# FightMatrix's published tuning (a split decision is 5 of 9 scorecard points),
+# adopted as-is rather than re-fitted.
+DECISION_SCORES = {"S-DEC": 0.55, "M-DEC": 0.61, "U-DEC": 0.91}
+
 
 @dataclass(frozen=True)
 class FeatureConfig:
@@ -231,9 +237,18 @@ class FeatureConfig:
     ew_half_life_days: float = 730.0
     # Per-bout decay of the recent-form score.
     form_decay: float = 0.6
+    # Rating settings chosen on bouts before 2025 (docs/EXPERIMENTS.md, E-003).
     elo: EloConfig = field(default_factory=lambda: EloConfig(
-        k=40.0, new_fighter_boost=1.0, new_fighter_decay=4.0))
-    glicko: GlickoConfig = field(default_factory=GlickoConfig)
+        k=56.0, new_fighter_boost=1.0, new_fighter_decay=4.0,
+        outcome_scores=DECISION_SCORES, inactivity_regression_per_year=0.2))
+    glicko: GlickoConfig = field(default_factory=lambda: GlickoConfig(
+        initial_rd=200.0, drift_per_day=4.0, outcome_scores=DECISION_SCORES))
+    # The performance rating: an Elo whose "result" is mostly how the bout went
+    # statistically (see performance_score) and only partly who won.
+    perf: EloConfig = field(default_factory=lambda: EloConfig(
+        k=80.0, new_fighter_boost=1.0, new_fighter_decay=4.0,
+        inactivity_regression_per_year=0.2))
+    perf_result_weight: float = 0.3
 
 
 # ── state ────────────────────────────────────────────────────────────────────
@@ -280,6 +295,7 @@ class FeatureBuilder:
         self.fighters: dict[int, _Fighter] = {}
         self.elo = EloSystem(self.config.elo)
         self.glicko = GlickoSystem(self.config.glicko)
+        self.perf = EloSystem(self.config.perf)
         self._division_sums: dict[str, np.ndarray] = {}
         self._global_sums = np.zeros(len(_STATS))
         self._global_n = 0  # fighter-bouts with statistics
@@ -341,6 +357,7 @@ class FeatureBuilder:
             self.elo.rating(fighter_id, on),
             self.glicko.rating(fighter_id),
             self.glicko.deviation(fighter_id, on),
+            self.perf.rating(fighter_id, on),
             math.log1p(n),
             1.0 if n == 0 else 0.0,
             math.log1p(f.seconds / 60),
@@ -375,16 +392,20 @@ class FeatureBuilder:
 
     # ── update (the only place results and statistics enter) ─────────────────
 
-    def update(self, bout: BoutRow, stats: Mapping[int, np.ndarray] | None) -> None:
+    def update(self, bout: BoutRow, stats: Mapping[int, np.ndarray] | None) -> float:
+        """Fold a finished bout into the state; returns fighter A's performance score
+        (NaN when the bout has no statistics)."""
         a = self.fighters.setdefault(bout.fighter_a, _Fighter())
         b = self.fighters.setdefault(bout.fighter_b, _Fighter())
         division = bout.weight_class or "?"
         elo_a = self.elo.rating(bout.fighter_a, bout.day)
         elo_b = self.elo.rating(bout.fighter_b, bout.day)
+        performance = math.nan
 
         if stats and bout.fighter_a in stats and bout.fighter_b in stats and bout.duration_s:
             raw_a, raw_b = stats[bout.fighter_a], stats[bout.fighter_b]
             minutes = bout.duration_s / 60
+            performance = performance_score(raw_a, raw_b, bout.duration_s)
             view_a, view_b = _view(raw_a, raw_b, minutes), _view(raw_b, raw_a, minutes)
             # What each fighter usually does and concedes, before this bout.
             prior, weight = self._prior(division), self._prior_weight()
@@ -411,6 +432,13 @@ class FeatureBuilder:
                      bout.method)
         self.elo.update(rated)
         self.glicko.update(rated)
+        result_a = {"a": 1.0, "b": 0.0, "draw": 0.5}.get(bout.outcome)
+        if result_a is None or math.isnan(performance):
+            self.perf.update(rated)
+        else:
+            share = self.config.perf_result_weight
+            self.perf.update(rated, score_a=share * result_a + (1 - share) * performance)
+        return performance
 
     def _update_record(self, f: _Fighter, bout: BoutRow, opponent_elo: float,
                        result: float | None) -> None:
@@ -490,6 +518,40 @@ def _view(mine: np.ndarray, theirs: np.ndarray, minutes: float) -> np.ndarray:
     ])
 
 
+# Weights of the in-fight dominance score, from a logistic regression of the
+# winner on these six in-fight differentials over the 1,228 decisive bouts
+# with statistics before 2010 (both orientations; research/modeling/
+# fit_performance_score.py). They are frozen constants: every bout we score
+# is from 2012 or later, so the weights never saw a scored bout.
+_PERFORMANCE_WEIGHTS = np.array([3.4, 1.3, 1.2, 0.3, 0.6, 2.6])
+
+
+def performance_differentials(mine: np.ndarray, theirs: np.ndarray, duration_s: float) -> np.ndarray:
+    """How one fighter out-did the other inside a bout (antisymmetric)."""
+    minutes = duration_s / 60
+    sig_m, sig_t = mine[_R["sig_l"]], theirs[_R["sig_l"]]
+    head_m, head_t = mine[_R["head_l"]], theirs[_R["head_l"]]
+    return np.array([
+        (sig_m - sig_t) / (sig_m + sig_t + 10),                 # share of significant strikes
+        mine[_R["kd"]] - theirs[_R["kd"]],                      # knockdowns
+        (mine[_R["ctrl"]] - theirs[_R["ctrl"]]) / duration_s,   # share of the bout in control
+        (mine[_R["td_l"]] - theirs[_R["td_l"]]) / (minutes + 5) * 5,
+        mine[_R["sub"]] - theirs[_R["sub"]],                    # submission attempts
+        (head_m - head_t) / (head_m + head_t + 10),             # share of head strikes
+    ])
+
+
+def performance_score(mine: np.ndarray, theirs: np.ndarray, duration_s: float) -> float:
+    """P(a fighter with this statistical edge won the bout), in (0, 1).
+
+    A de-noised result: a fighter who was out-struck and out-grappled but got
+    the split decision scores below 0.5. Post-fight information — it feeds
+    ratings and training labels, never the features of the same bout.
+    """
+    z = float(performance_differentials(mine, theirs, duration_s) @ _PERFORMANCE_WEIGHTS)
+    return 1 / (1 + math.exp(-z))
+
+
 def _result(outcome: str, side: str) -> float | None:
     """+1 win, −1 loss, 0 draw, None for a no contest — from ``side``'s point of view."""
     if outcome == "nc":
@@ -511,6 +573,9 @@ class FeatureTable:
     fighter_b: np.ndarray
     diff: np.ndarray             # (n, len(DIFF_FEATURES)) — antisymmetric, no NaN
     context: np.ndarray          # (n, len(CONTEXT_FEATURES)) — symmetric
+    # Post-fight label, like the outcome: fighter A's performance score in the
+    # bout itself (NaN without statistics). Never an input to the same row.
+    performance: np.ndarray = None
     diff_names: tuple[str, ...] = DIFF_FEATURES
     context_names: tuple[str, ...] = CONTEXT_FEATURES
 
@@ -540,8 +605,8 @@ class FeatureTable:
 
 
 def _run(bouts: list[BoutRow], builder: FeatureBuilder,
-         stats: Mapping[int, Mapping[int, np.ndarray]], emit: bool) -> list[tuple]:
-    rows = []
+         stats: Mapping[int, Mapping[int, np.ndarray]], emit: bool) -> tuple[list, list]:
+    rows, performance = [], []
     previous: date | None = None
     for day, group in groupby(bouts, key=lambda b: b.day):
         if previous is not None and day < previous:
@@ -551,8 +616,8 @@ def _run(bouts: list[BoutRow], builder: FeatureBuilder,
         if emit:
             rows.extend(builder.features(Matchup.of(bout)) for bout in todays)
         for bout in todays:
-            builder.update(bout, stats.get(bout.fight_id))
-    return rows
+            performance.append(builder.update(bout, stats.get(bout.fight_id)))
+    return rows, performance
 
 
 def build_feature_table(
@@ -562,12 +627,12 @@ def build_feature_table(
     config: FeatureConfig | None = None,
 ) -> FeatureTable:
     """Features for every bout, each computed from strictly earlier days only."""
-    rows = _run(bouts, FeatureBuilder(attributes, config), stats, emit=True)
+    rows, performance = _run(bouts, FeatureBuilder(attributes, config), stats, emit=True)
     if not rows:
         empty = np.empty((0, 0))
-        return FeatureTable([], empty, empty, empty, empty)
+        return FeatureTable([], empty, empty, empty, empty, np.empty(0))
     vec_a, vec_b, diff, context = (np.vstack(column) for column in zip(*rows, strict=True))
-    return FeatureTable(list(bouts), vec_a, vec_b, diff, context)
+    return FeatureTable(list(bouts), vec_a, vec_b, diff, context, np.array(performance))
 
 
 def build_state(
