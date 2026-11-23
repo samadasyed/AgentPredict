@@ -79,16 +79,20 @@ def _rewrite_outcomes_from(table, day, seed=0):
     rng = np.random.default_rng(seed)
     bouts = [replace(b, outcome=str(rng.choice(["a", "b"]))) if b.day >= day else b
              for b in table.bouts]
-    return replace(table, bouts=bouts)
+    performance = table.performance.copy()
+    later = table.days >= np.datetime64(day)
+    performance[later] = rng.random(int(later.sum()))
+    return replace(table, bouts=bouts, performance=performance)
 
 
 def test_forecasts_do_not_change_when_results_in_or_after_their_fold_are_rewritten(table, folds):
-    """Hold the features fixed and scramble labels from a fold onward."""
+    """Hold the features fixed and scramble every label from a fold onward."""
     blends = {"lr/cal": ["lr"], "stack": ["lr", "elo"]}
 
     def run(t):
-        return walk_forward(t, {"lr": LogisticModel(FEATURES, l2=5.0), "elo": EloModel()}, folds,
-                            blends=blends, min_blend_rows=50)
+        return walk_forward(
+            t, {"lr": LogisticModel(FEATURES, l2=5.0, performance_weight=0.3), "elo": EloModel()},
+            folds, blends=blends, min_blend_rows=50)
 
     pivot = folds[len(folds) // 2]
     base, scrambled = run(table), run(_rewrite_outcomes_from(table, pivot.start))

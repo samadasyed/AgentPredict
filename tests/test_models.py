@@ -36,6 +36,7 @@ def models():
         "glicko": GlickoModel(),
         "lr": LogisticModel(FEATURES, l2=5.0),
         "lr-weighted": LogisticModel(FEATURES, l2=5.0, half_life_years=2.0),
+        "lr-soft": LogisticModel(FEATURES, l2=5.0, performance_weight=0.5),
         "gbm": GbmModel(FEATURES, CONTEXT_FEATURES, n_trees=30),
     }
 
@@ -126,3 +127,16 @@ def test_logit_and_sigmoid_are_inverse():
     p = np.array([0.01, 0.3, 0.5, 0.9])
     assert sigmoid(logit(p)) == pytest.approx(p)
     assert set(FEATURES) <= set(DIFF_FEATURES)
+
+
+def test_soft_labels_use_the_performance_score_where_one_exists(table):
+    rows = np.flatnonzero(table.decisive)
+    hard, soft = LogisticModel(FEATURES, l2=5.0), LogisticModel(FEATURES, l2=5.0,
+                                                                performance_weight=0.5)
+    hard.fit(table, rows)
+    soft.fit(table, rows)
+    assert not np.allclose(hard.coef_, soft.coef_)
+    # Without any performance scores the soft model falls back to the plain labels.
+    blank = replace(table, performance=np.full(len(table), np.nan))
+    soft.fit(blank, rows)
+    assert np.allclose(hard.coef_, soft.coef_)

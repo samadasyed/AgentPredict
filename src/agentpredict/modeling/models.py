@@ -120,11 +120,18 @@ class LogisticModel:
     difference feature has mean zero by symmetry, and centring would break
     the antisymmetry). ``l2`` is the penalty on the standardised coefficients.
     ``half_life_years`` optionally down-weights old bouts.
+
+    ``performance_weight`` softens the training labels: the target becomes
+    (1 − w)·(A won) + w·(A's in-fight performance score), where a score
+    exists. Who won a close fight is partly luck; how the fight went is less
+    so, and with only a few thousand bouts the less noisy target fits better.
+    Only the labels of *training* bouts are touched.
     """
 
     features: tuple[str, ...]
     l2: float = 30.0
     half_life_years: float | None = None
+    performance_weight: float = 0.0
     scale_: np.ndarray = field(default=None, repr=False)
     coef_: np.ndarray = field(default=None, repr=False)   # per standardised feature
 
@@ -137,7 +144,12 @@ class LogisticModel:
             days = table.days[rows]
             age_years = (days.max() - days).astype(float) / 365.25
             weights = 0.5 ** (age_years / self.half_life_years)
-        self.coef_ = fit_logistic(x / self.scale_, table.y[rows], l2=self.l2, weights=weights)
+        y = table.y[rows]
+        if self.performance_weight:
+            score = table.performance[rows]
+            soft = (1 - self.performance_weight) * y + self.performance_weight * score
+            y = np.where(np.isnan(score), y, soft)
+        self.coef_ = fit_logistic(x / self.scale_, y, l2=self.l2, weights=weights)
 
     def predict_logit(self, table: FeatureTable, rows: np.ndarray) -> np.ndarray:
         return self.contributions(table.diff_columns(self.features)[rows]).sum(axis=1)
