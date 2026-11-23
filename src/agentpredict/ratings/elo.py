@@ -112,7 +112,9 @@ class EloSystem:
             out.append(self.update(bout))
         return out
 
-    def update(self, bout: Bout) -> RatedBout:
+    def update(self, bout: Bout, *, score_a: float | None = None) -> RatedBout:
+        """Rate one bout. ``score_a`` (0..1), when given, replaces the score the
+        result implies — it lets a caller rate *how* a bout went, not just who won."""
         cfg = self.config
         if bout.fighter_a == bout.fighter_b:
             raise ValueError(f"bout {bout.bout_id}: a fighter cannot fight themselves")
@@ -129,10 +131,14 @@ class EloSystem:
             # No evidence about relative skill, but the fighters were active.
             post_a, post_b = pre_a, pre_b
         else:
-            score_a = _SCORE_A[bout.outcome]
-            if bout.outcome != DRAW and bout.method and bout.method in cfg.outcome_scores:
+            if score_a is not None:
+                if not 0 <= score_a <= 1:
+                    raise ValueError(f"bout {bout.bout_id}: score_a must be in [0, 1]")
+            elif bout.outcome != DRAW and bout.method and bout.method in cfg.outcome_scores:
                 winner_score = cfg.outcome_scores[bout.method]
                 score_a = winner_score if bout.outcome == WIN_A else 1 - winner_score
+            else:
+                score_a = _SCORE_A[bout.outcome]
             surprise = score_a - expected_a
             weight = cfg.method_multipliers.get(bout.method, 1.0) if bout.method else 1.0
             post_a = pre_a + self._k(n_a) * weight * surprise
