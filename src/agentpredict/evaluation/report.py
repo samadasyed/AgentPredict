@@ -102,7 +102,9 @@ def metric_table(frame: pd.DataFrame, models: Sequence[str], *, n_resamples: int
     """Each forecaster on the bouts where it has a forecast, with intervals."""
     records = []
     for name in models:
-        sub = frame[frame[f"p_{name}"].notna()]
+        sub = frame[frame[f"p_{name}"].notna()] if f"p_{name}" in frame else frame.iloc[:0]
+        if sub.empty:
+            continue
         y, p, events = sub["y"].to_numpy(), sub[f"p_{name}"].to_numpy(), sub["event_id"].to_numpy()
         index = np.arange(len(y), dtype=float)
         record = {"model": name, "n": len(y), "events": len(np.unique(events))}
