@@ -279,6 +279,9 @@ def test_performance_score_is_antisymmetric_and_rewards_dominance():
     assert score > 0.9
     assert F.performance_score(beaten, dominant, 900) == pytest.approx(1 - score)
     assert F.performance_score(beaten, beaten, 900) == pytest.approx(0.5)
+    absurd = _line(80, 120, kd=5000)                      # corrupt data must not overflow
+    assert F.performance_score(absurd, beaten, 900) == 1.0
+    assert 0 <= F.performance_score(beaten, absurd, 900) < 1e-20
 
 
 def test_performance_rating_credits_how_the_bout_went_not_only_who_won():

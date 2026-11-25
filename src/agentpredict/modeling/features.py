@@ -597,6 +597,7 @@ def performance_score(mine: np.ndarray, theirs: np.ndarray, duration_s: float) -
     ratings and training labels, never the features of the same bout.
     """
     z = float(performance_differentials(mine, theirs, duration_s) @ _PERFORMANCE_WEIGHTS)
+    z = max(-60.0, min(60.0, z))   # a corrupt stat line must not overflow exp()
     return 1 / (1 + math.exp(-z))
 
 
