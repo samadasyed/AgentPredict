@@ -17,6 +17,7 @@ __all__ = [
     "FIRST_FOLD",
     "SCORE_FROM",
     "BLIND_FROM",
+    "BLIND_THROUGH",
     "REFIT_MONTHS",
     "PRODUCTION_MODEL",
     "PRODUCTION_FEATURES",
@@ -38,6 +39,10 @@ REFIT_MONTHS = 12
 # Everything from this date on is the blind test: never used to choose a
 # feature, a hyper-parameter, or a model.
 BLIND_FROM = date(2025, 1, 1)
+# The last event in the database when the blind test was run. Later bouts are
+# forecast and stored like any others, but the published blind-test numbers
+# are for BLIND_FROM..BLIND_THROUGH and are never recomputed on a longer window.
+BLIND_THROUGH = date(2026, 11, 21)
 
 PRODUCTION_MODEL = "model/logistic-v1"
 MARKET = "market/close"

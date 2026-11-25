@@ -161,11 +161,14 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
 
     frame = report.scored_frame(forecasts, market)
     names = [*lineup.STORED_MODELS, "market"]
+    day = frame["day"]
     for label, part in (
         (f"{lineup.SCORE_FROM} to {lineup.BLIND_FROM} (development window)",
-         frame[(frame["day"] >= str(lineup.SCORE_FROM)) & (frame["day"] < str(lineup.BLIND_FROM))]),
-        (f"{lineup.BLIND_FROM} onward (never used for model selection)",
-         frame[frame["day"] >= str(lineup.BLIND_FROM)]),
+         frame[(day >= str(lineup.SCORE_FROM)) & (day < str(lineup.BLIND_FROM))]),
+        (f"{lineup.BLIND_FROM} to {lineup.BLIND_THROUGH} (blind test)",
+         frame[(day >= str(lineup.BLIND_FROM)) & (day <= str(lineup.BLIND_THROUGH))]),
+        (f"after {lineup.BLIND_THROUGH} (since the blind test)",
+         frame[day > str(lineup.BLIND_THROUGH)]),
     ):
         if part.empty:
             continue

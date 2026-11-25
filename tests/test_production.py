@@ -262,12 +262,15 @@ def test_cli_rate_train_and_backtest_fill_the_derived_tables(league, league_conn
     monkeypatch.setattr(lineup, "FIRST_FOLD", date(2016, 1, 1))
     monkeypatch.setattr(lineup, "SCORE_FROM", date(2017, 1, 1))
     monkeypatch.setattr(lineup, "BLIND_FROM", date(2018, 1, 1))
+    monkeypatch.setattr(lineup, "BLIND_THROUGH", date(2018, 3, 1))
 
     assert cli.main(["rate", "--as-of", league.bouts[-1].day.isoformat()]) == 0
     assert cli.main(["train"]) == 0
     assert cli.main(["backtest", "--resamples", "50"]) == 0
     printed = capsys.readouterr().out
     assert "model/logistic-v1 trained on" in printed and "rows written" in printed
+    for window in ("development window", "blind test", "since the blind test"):
+        assert window in printed
 
     from agentpredict import db
     conn = db.connect(tmp_path / "agentpredict.sqlite", read_only=True)
