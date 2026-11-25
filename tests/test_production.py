@@ -271,6 +271,7 @@ def test_cli_rate_train_and_backtest_fill_the_derived_tables(league, league_conn
     assert "model/logistic-v1 trained on" in printed and "rows written" in printed
     for window in ("development window", "blind test", "since the blind test"):
         assert window in printed
+    assert "point estimates only" in printed       # the last window is a handful of events
 
     from agentpredict import db
     conn = db.connect(tmp_path / "agentpredict.sqlite", read_only=True)

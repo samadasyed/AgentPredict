@@ -139,6 +139,9 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     return 0
 
 
+_MIN_EVENTS_FOR_INTERVALS = 10
+
+
 def _cmd_backtest(args: argparse.Namespace) -> int:
     from agentpredict.evaluation import report
     from agentpredict.ingest import kaggle_odds
@@ -172,12 +175,19 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
     ):
         if part.empty:
             continue
-        print(f"\nOut-of-sample, {label}; 95% event-clustered intervals")
+        events = part["event_id"].nunique()
+        # An interval resampled from a handful of events is not worth printing.
+        enough = events >= _MIN_EVENTS_FOR_INTERVALS
+        print(f"\nOut-of-sample, {label}; " + (
+            "95% event-clustered intervals" if enough
+            else f"only {events} event(s), so point estimates only - far too few to conclude from"))
         summary = report.metric_table(part, names, n_resamples=args.resamples)
         for name, row in summary.iterrows():
-            print(f"  {name:22s} n={row['n']:5d}  log loss {report.format_interval(row['log_loss'])}"
-                  f"  accuracy {report.format_interval(row['accuracy'], 3)}")
-        if "market" not in summary.index:
+            log_loss, accuracy = ((row["log_loss"], row["accuracy"]) if enough else
+                                  (row["log_loss"].estimate, row["accuracy"].estimate))
+            print(f"  {name:22s} n={row['n']:5d}  log loss {report.format_interval(log_loss)}"
+                  f"  accuracy {report.format_interval(accuracy, 3)}")
+        if "market" not in summary.index or not enough:
             continue
         gap = report.versus(part, lineup.PRODUCTION_MODEL, "market", n_resamples=args.resamples)
         print(f"  {lineup.PRODUCTION_MODEL} minus market on {gap['n']} priced bouts: log loss "
