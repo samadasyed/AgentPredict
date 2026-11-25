@@ -109,3 +109,54 @@ def league_factory():
 @pytest.fixture(scope="session")
 def corner_swapper():
     return swap_corners
+
+
+def write_league(conn, league: League) -> None:
+    """Store a synthetic league in a migrated database, the way ingestion would."""
+    with conn:
+        for fighter, attrs in league.attributes.items():
+            conn.execute(
+                "INSERT INTO fighters (fighter_id, slug, name, date_of_birth, height_in, reach_in, "
+                "stance) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (fighter, f"fighter-{fighter}", f"Fighter {fighter}",
+                 attrs.date_of_birth.isoformat() if attrs.date_of_birth else None,
+                 attrs.height_in, attrs.reach_in, attrs.stance))
+        events = {}
+        for bout in league.bouts:
+            if bout.event_id not in events:
+                events[bout.event_id] = 0
+                conn.execute(
+                    "INSERT INTO events (event_id, slug, name, event_date, status) "
+                    "VALUES (?, ?, ?, ?, 'completed')",
+                    (bout.event_id, f"event-{bout.event_id}", f"Event {bout.event_id}",
+                     bout.day.isoformat()))
+            events[bout.event_id] += 1
+            # card_position counts down toward the main event; load_bouts sorts it descending.
+            conn.execute(
+                "INSERT INTO fights (fight_id, event_id, card_position, fighter_a_id, fighter_b_id, "
+                "weight_class, gender, is_title_fight, scheduled_rounds, status, outcome, method, "
+                "end_round, duration_s) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?)",
+                (bout.fight_id, bout.event_id, 100 - events[bout.event_id], bout.fighter_a,
+                 bout.fighter_b, bout.weight_class, bout.gender, int(bout.is_title_fight),
+                 bout.scheduled_rounds, bout.outcome, bout.method, bout.end_round,
+                 bout.duration_s))
+            for fighter, t in league.stats.get(bout.fight_id, {}).items():
+                (sig_l, sig_a, kd, td_l, td_a, sub, ctrl, tracked, head, body, leg, dist, clinch,
+                 ground) = (int(v) for v in t)
+                conn.execute(
+                    "INSERT INTO fight_round_stats VALUES "
+                    "(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (bout.fight_id, fighter, kd, sig_l, sig_a, sig_l, sig_a, td_l, td_a, sub,
+                     ctrl if tracked else None, head, head, body, body, leg, leg, dist, dist,
+                     clinch, clinch, ground, ground))
+
+
+@pytest.fixture
+def league_conn(tmp_path, league):
+    """A fresh migrated database holding the synthetic league."""
+    from agentpredict import db
+
+    conn = db.connect(tmp_path / "agentpredict.sqlite")
+    db.migrate(conn)
+    write_league(conn, league)
+    return conn
