@@ -3,11 +3,12 @@
     AP_DATA_DIR=... uv run python research/modeling/experiments.py <experiment> [--blind]
 
 Experiments: market, ratings, performance, families, settings, models,
-uncertainty, method, report.
+uncertainty, method, leakage, report.
 
 Protocol. Without ``--blind`` the script loads **only bouts before
 2025-01-01** — the later bouts are not in memory, so no choice made with it
-can have seen them. ``--blind`` is accepted by ``report`` alone and loads
+can have seen them. ``--blind`` is accepted by ``report`` alone (and by
+``leakage``, which scores nothing) and loads
 bouts through ``lineup.BLIND_THROUGH``; it was run once, after the production
 model and every comparison model had been frozen in
 ``agentpredict.modeling.lineup`` (and the method model in
@@ -560,6 +561,59 @@ def cmd_method(data: Data) -> None:
     _method_table(variants, events, "frozen method model (last 8 years, C=0.01)")
 
 
+
+# ── leakage probes on the real data ──────────────────────────────────────────
+
+
+def cmd_leakage(data: Data) -> None:
+    """Two probes that would fail if any forecast could see its own or a later bout.
+
+    Nothing is scored here, so running it over the blind window reveals nothing.
+    """
+    def same(a, b):
+        return np.array_equal(a, b, equal_nan=True)
+
+    def forecasts(bouts, stats):
+        table = F.build_feature_table(bouts, data.attributes, stats)
+        folds = make_folds(lineup.FIRST_FOLD, bouts[-1].day, months=lineup.REFIT_MONTHS)
+        return table, walk_forward(table, {"m": lineup.production_model()}, folds).prob("m")
+
+    full, p_full = forecasts(data.bouts, data.stats)
+    last = data.bouts[-1].day
+    cuts = [date(last.year - 1, 1, 1), date(last.year - 1, 7, 1), date(last.year, 1, 1),
+            date(last.year, 6, 1)]
+    print("| Probe | Cut date | Earlier bouts | Result |\n|---|---|---|---|")
+    for cut in cuts:
+        part = [b for b in data.bouts if b.day < cut]
+        table, p = forecasts(part, data.stats)
+        n = len(part)
+        ok = (same(table.diff, full.diff[:n]) and same(table.context, full.context[:n])
+              and same(table.fighter_a, full.fighter_a[:n])
+              and same(table.fighter_b, full.fighter_b[:n]) and same(p, p_full[:n]))
+        print(f"| delete every bout from the cut on | {cut} | {n} | features and forecasts "
+              f"{'bit-identical' if ok else 'DIFFER'} |")
+    rng = np.random.default_rng(0)
+    for cut in cuts[:2]:
+        bouts, stats = [], dict(data.stats)
+        for b in data.bouts:
+            if b.day >= cut and b.decisive:
+                b = replace(b, outcome="a" if rng.random() < 0.5 else "b", method="KO/TKO",
+                            duration_s=60, end_round=1)
+                if b.fight_id in stats:
+                    stats[b.fight_id] = {f: rng.permutation(v)
+                                         for f, v in stats[b.fight_id].items()}
+            bouts.append(b)
+        _, p = forecasts(bouts, stats)
+        before = data.days < np.datetime64(cut)
+        first_day = data.days == data.days[~before].min()
+        ok = same(p[before], p_full[before]) and same(p[first_day], p_full[first_day])
+        moved = int((p[~before] != p_full[~before]).sum())
+        print(f"| scramble every result and statistic from the cut on | {cut} | "
+              f"{int(before.sum())} | earlier forecasts and the cut day's own forecasts "
+              f"{'bit-identical' if ok else 'DIFFER'}; {moved} of {int((~before).sum())} later "
+              f"forecasts moved |")
+
+
 # ── E-007 / E-008: the full report ───────────────────────────────────────────
 
 
@@ -665,7 +719,8 @@ def cmd_report(data: Data) -> None:
 
 COMMANDS = {"market": cmd_market, "ratings": cmd_ratings, "performance": cmd_performance,
             "families": cmd_families, "settings": cmd_settings, "models": cmd_models,
-            "uncertainty": cmd_uncertainty, "method": cmd_method, "report": cmd_report}
+            "uncertainty": cmd_uncertainty, "method": cmd_method, "leakage": cmd_leakage,
+            "report": cmd_report}
 
 
 def main() -> int:
@@ -674,8 +729,9 @@ def main() -> int:
     parser.add_argument("--blind", action="store_true",
                         help="load and score the blind window (report only)")
     args = parser.parse_args()
-    if args.blind and args.experiment != "report":
-        parser.error("--blind is only for the final report: tuning experiments never see it")
+    if args.blind and args.experiment not in ("report", "leakage"):
+        parser.error("--blind is only for the final report (and the leakage probes, which "
+                     "score nothing): tuning experiments never see the blind window")
     COMMANDS[args.experiment](Data(blind=args.blind))
     return 0
 
