@@ -2,13 +2,16 @@
 
     AP_DATA_DIR=... uv run python research/modeling/experiments.py <experiment> [--blind]
 
-Experiments: market, ratings, performance, families, settings, models, report.
+Experiments: market, ratings, performance, families, settings, models,
+uncertainty, method, report.
 
 Protocol. Without ``--blind`` the script loads **only bouts before
 2025-01-01** — the later bouts are not in memory, so no choice made with it
 can have seen them. ``--blind`` is accepted by ``report`` alone and loads
-everything; it was run once, after the production model and
-every comparison model had been frozen in ``agentpredict.modeling.lineup``.
+bouts through ``lineup.BLIND_THROUGH``; it was run once, after the production
+model and every comparison model had been frozen in
+``agentpredict.modeling.lineup`` (and the method model in
+``agentpredict.modeling.method``).
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import argparse
 import math
 import sys
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby
 
 import numpy as np
@@ -26,12 +29,21 @@ import pandas as pd
 from agentpredict import db, odds
 from agentpredict.config import load_settings
 from agentpredict.evaluation import metrics, report
-from agentpredict.evaluation.bootstrap import paired_difference
+from agentpredict.evaluation.bootstrap import cluster_bootstrap, paired_difference
 from agentpredict.ingest import kaggle_odds
 from agentpredict.modeling import features as F
 from agentpredict.modeling import lineup
 from agentpredict.modeling.backtest import make_folds, walk_forward
 from agentpredict.modeling.dataset import load_bouts
+from agentpredict.modeling.method import (
+    BOUT_FEATURES,
+    LOSER_FEATURES,
+    METHODS,
+    WINNER_FEATURES,
+    MethodModel,
+    method_classes,
+    outcome_probabilities,
+)
 from agentpredict.modeling.models import GbmModel, LogisticModel, fit_logistic, sigmoid
 from agentpredict.ratings.elo import Bout, EloConfig, EloSystem
 from agentpredict.ratings.glicko import GlickoConfig, GlickoSystem
@@ -67,7 +79,8 @@ class Data:
     def __init__(self, blind: bool) -> None:
         conn = db.connect(load_settings().db_path, read_only=True)
         self.blind = blind
-        self.bouts = load_bouts(conn, until=None if blind else lineup.BLIND_FROM)
+        until = lineup.BLIND_THROUGH + timedelta(days=1) if blind else lineup.BLIND_FROM
+        self.bouts = load_bouts(conn, until=until)
         self.attributes = F.load_fighter_attributes(conn)
         self.stats = F.load_fight_stats(conn)
         self.conn = conn
@@ -355,7 +368,199 @@ def cmd_models(data: Data) -> None:
             print(f"  {start}: " + ", ".join(f"{w:.3f}" for w in weights))
 
 
-# ── E-006 / E-007: the full report ───────────────────────────────────────────
+# ── E-009: does rating uncertainty explain forecast error? ───────────────────
+
+
+def _rd_columns(table) -> tuple[np.ndarray, np.ndarray]:
+    i = F.FIGHTER_FEATURES.index("glicko_rd")
+    a, b = table.fighter_a[:, i], table.fighter_b[:, i]
+    return np.maximum(a, b), (a + b) / 2
+
+
+def cmd_uncertainty(data: Data) -> None:
+    table = data.table()
+    out = walk_forward(table, {"m": lineup.production_model()}, data.folds)
+    frame = report.scored_frame(out, data.market)
+    rd_max, rd_mean = (v[table.decisive] for v in _rd_columns(table))
+    frame["rd_max"], frame["rd_mean"] = rd_max, rd_mean
+    frame = frame[frame["day"] >= pd.Timestamp(lineup.SCORE_FROM)]
+    print(f"RD of the less certain fighter: min {frame['rd_max'].min():.0f}, "
+          f"median {frame['rd_max'].median():.0f}, max {frame['rd_max'].max():.0f}\n")
+    labels = ["under 155", "155-165", "165-175", "175-185", "185-199", "200 (a debutant)"]
+    bucket = pd.cut(frame["rd_max"], [0, 155, 165, 175, 185, 199.999, 201], labels=labels)
+
+    print("Production model by the less certain fighter's rating deviation (all scored bouts)\n")
+    print("| Larger RD of the two | n | Log loss | Brier | Accuracy | Mean confidence | "
+          "Calib. slope |\n|---|---|---|---|---|---|---|")
+    for label in labels:
+        part = frame[bucket == label]
+        y, p = part["y"].to_numpy(), part["p_m"].to_numpy()
+        s = metrics.summarize(y, p)
+        print(f"| {label} | {len(part)} | {s['log_loss']:.4f} | {s['brier']:.4f} | "
+              f"{s['accuracy']:.4f} | {np.maximum(p, 1 - p).mean():.4f} | "
+              f"{s['calibration_slope']:.2f} |")
+    print("\nThe same buckets on bouts with a market price: model against market (paired)\n")
+    priced = frame[frame["p_market"].notna()]
+    _print(report.breakdown(priced, bucket.loc[priced.index], "m", "market"))
+
+    # Would letting the model's confidence depend on RD have helped? A second-level
+    # model  z' = z·(a + b·rd)  fitted each year on earlier out-of-sample forecasts.
+    z = np.log(frame["p_m"] / (1 - frame["p_m"])).to_numpy()
+    y, years = frame["y"].to_numpy(), frame["year"].to_numpy()
+    events = frame["event_id"].to_numpy()
+    full = report.scored_frame(out, data.market)
+    full["rd_max"], full["rd_mean"] = (v[table.decisive] for v in _rd_columns(table))
+    full = full[full["p_m"].notna()]
+    fz = np.log(full["p_m"] / (1 - full["p_m"])).to_numpy()
+    fy, fyears = full["y"].to_numpy(), full["year"].to_numpy()
+    print("Confidence allowed to depend on RD (walk-forward, fitted on earlier forecasts)\n")
+    print("| Second-level model | Log loss | Δ log loss vs production (95% CI) | "
+          "last fitted weights |\n|---|---|---|---|")
+    base = metrics.per_forecast_log_loss(y, frame["p_m"].to_numpy())
+    for name, column in (("slope only", None), ("slope + slope×mean RD", "rd_mean"),
+                         ("slope + slope×max RD", "rd_max")):
+        adjusted, weights = np.full(len(frame), np.nan), None
+
+        def design(logodds, source, column=column):
+            if column is None:
+                return logodds[:, None]
+            return np.column_stack([logodds, logodds * (source[column].to_numpy() - 170) / 30])
+
+        for year in sorted(set(years)):
+            weights = fit_logistic(design(fz, full)[fyears < year], fy[fyears < year], l2=1e-3)
+            adjusted[years == year] = sigmoid(design(z, frame)[years == year] @ weights)
+        d = paired_difference(metrics.per_forecast_log_loss(y, adjusted), base, events,
+                              n_resamples=2000)
+        print(f"| {name} | {metrics.log_loss(y, adjusted):.4f} | "
+              f"{report.format_interval(d, signed=True)} | "
+              f"{', '.join(f'{w:+.3f}' for w in weights)} |")
+
+
+# ── E-010: method of victory ─────────────────────────────────────────────────
+
+_METHOD_KEYS = ("distance_ll", "distance_acc", "method_ll", "exact_ll")
+
+
+def _method_walk_forward(data: Data, table, model: MethodModel) -> np.ndarray:
+    """Out-of-sample P(method | A wins), P(method | B wins) for every bout from the first fold."""
+    given = np.full((len(table), 2, 3), np.nan)
+    for fold in data.folds:
+        start, end = np.datetime64(fold.start, "D"), np.datetime64(fold.end, "D")
+        test = np.flatnonzero((table.days >= start) & (table.days < end))
+        train = np.flatnonzero((table.days < start) & table.decisive)
+        if len(test) == 0 or len(train) == 0:
+            continue
+        model.fit(table, train)
+        given[test] = model.predict(table, test)
+    return given
+
+
+def _method_scores(table, p_a: np.ndarray, given: np.ndarray, mask: np.ndarray) -> dict:
+    classes, y = method_classes(table)[mask], table.y[mask]
+    joint = outcome_probabilities(p_a[mask], given[mask])
+    distance, went = joint[:, 2] + joint[:, 5], (classes == 2).astype(float)
+    marginal = joint[:, :3] + joint[:, 3:]
+    r = np.arange(len(classes))
+    return {
+        "distance_ll": metrics.per_forecast_log_loss(went, distance),
+        "distance_acc": ((distance > 0.5) == (went == 1)).astype(float),
+        "method_ll": -np.log(marginal[r, classes]),
+        "exact_ll": -np.log(joint[r, classes + 3 * (y == 0).astype(int)]),
+        "_distance": distance, "_went": went, "_marginal": marginal, "_classes": classes,
+    }
+
+
+def _method_table(variants: dict[str, dict], events: np.ndarray, reference: str) -> None:
+    print("| Forecaster | Goes the distance: log loss | accuracy | Method (KO/SUB/DEC): log loss | "
+          "Winner and method (6 outcomes): log loss |\n|---|---|---|---|---|")
+    for name, s in variants.items():
+        cells = [report.format_interval(cluster_bootstrap(s[k], events, n_resamples=1000),
+                                        3 if k == "distance_acc" else 4) for k in _METHOD_KEYS]
+        print(f"| {name} | " + " | ".join(cells) + " |")
+    print(f"\nPaired differences against '{reference}' (negative = better):\n")
+    print("| Forecaster | Δ distance log loss | Δ method log loss | Δ winner-and-method log loss |"
+          "\n|---|---|---|---|")
+    ref = variants[reference]
+    for name, s in variants.items():
+        if name == reference:
+            continue
+        cells = [report.format_interval(
+            paired_difference(s[k], ref[k], events, n_resamples=1000), signed=True)
+            for k in ("distance_ll", "method_ll", "exact_ll")]
+        print(f"| {name} | " + " | ".join(cells) + " |")
+    print()
+
+
+def _method_section(data: Data, table, p_win: np.ndarray, mask: np.ndarray) -> None:
+    """The frozen method model against its baselines on the bouts in ``mask``."""
+    mask = mask & (method_classes(table) >= 0) & ~np.isnan(p_win)
+    events = data.events[mask]
+    coin = np.full(len(table), 0.5)
+    base = _method_walk_forward(data, table, MethodModel((), (), ()))
+    context = _method_walk_forward(data, table, MethodModel((), (), BOUT_FEATURES))
+    full = _method_walk_forward(data, table, MethodModel())
+    variants = {
+        "coin flip × past base rates": _method_scores(table, coin, base, mask),
+        "win model × past base rates": _method_scores(table, p_win, base, mask),
+        "win model × division/rounds only": _method_scores(table, p_win, context, mask),
+        "win model × method model": _method_scores(table, p_win, full, mask),
+    }
+    s = variants["win model × method model"]
+    counts = np.bincount(s["_classes"], minlength=3)
+    print(f"bouts with a winner and a KO/SUB/DEC ending: {int(mask.sum())} "
+          f"(KO/TKO {counts[0]}, SUB {counts[1]}, DEC {counts[2]})\n")
+    _method_table(variants, events, "win model × division/rounds only")
+    print("| Method | Mean forecast | Observed share |\n|---|---|---|")
+    for k, name in enumerate(METHODS):
+        print(f"| {name} | {s['_marginal'][:, k].mean():.4f} | {(s['_classes'] == k).mean():.4f} |")
+    print("\n| Forecast P(goes the distance) | n | Mean forecast | Went the distance |\n"
+          "|---|---|---|---|")
+    edges = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0]
+    for lo, hi in zip(edges, edges[1:], strict=False):
+        sel = (s["_distance"] >= lo) & (s["_distance"] < hi)
+        if sel.sum():
+            print(f"| {lo:.1f}–{hi:.1f} | {int(sel.sum())} | {s['_distance'][sel].mean():.3f} | "
+                  f"{s['_went'][sel].mean():.3f} |")
+    print()
+
+
+def cmd_method(data: Data) -> None:
+    table = data.table()
+    p_win = walk_forward(table, {"m": lineup.production_model()}, data.folds).prob("m")
+    scored = data.scored
+    _method_section(data, table, p_win, scored)
+
+    mask = scored & (method_classes(table) >= 0) & ~np.isnan(p_win)
+    events = data.events[mask]
+    print("Variants of the method model (all with the production win model)\n")
+    settings = {
+        "frozen method model (last 8 years, C=0.01)": MethodModel(),
+        "C=0.003": MethodModel(c=0.003),
+        "C=0.1": MethodModel(c=0.1),
+        "trained on all history": MethodModel(window_years=None),
+        "trained on all history, C=0.1": MethodModel(window_years=None, c=0.1),
+        "trained on the last 6 years": MethodModel(window_years=6),
+        "trained on the last 12 years": MethodModel(window_years=12),
+        "winner's inputs + bout only": MethodModel(loser=()),
+        "loser's inputs + bout only": MethodModel(winner=()),
+        "fighters' inputs, no bout context": MethodModel(bout=()),
+        "finish records only + bout": MethodModel(
+            winner=("ko_win_rate", "sub_win_rate", "dec_win_rate"),
+            loser=("ko_loss_rate", "sub_loss_rate", "dec_loss_rate")),
+        "recent in-fight rates only + bout": MethodModel(
+            winner=("w_kd_p15", "w_sub_p15", "w_td_p15", "w_slpm", "w_ctrl_share"),
+            loser=("w_kd_abs_p15", "w_sub_abs_p15", "w_td_abs_p15", "w_sapm")),
+        "without age": MethodModel(winner=WINNER_FEATURES[:-1], loser=LOSER_FEATURES[:-1]),
+        "without UFC experience": MethodModel(
+            winner=tuple(n for n in WINNER_FEATURES if n != "log_bouts"),
+            loser=tuple(n for n in LOSER_FEATURES if n != "log_bouts")),
+    }
+    variants = {name: _method_scores(table, p_win, _method_walk_forward(data, table, m), mask)
+                for name, m in settings.items()}
+    _method_table(variants, events, "frozen method model (last 8 years, C=0.01)")
+
+
+# ── E-007 / E-008: the full report ───────────────────────────────────────────
 
 
 def _cell(value, signed: bool) -> str:
@@ -453,10 +658,14 @@ def cmd_report(data: Data) -> None:
     print(f"\nlargest production forecast: {np.maximum(p, 1 - p).max():.3f}; "
           f"mean forecast for fighter A: {p.mean():.4f} (A won {y.mean():.4f})")
 
+    print("\n### Method of victory (frozen method model; no market comparison available)\n")
+    in_window = data.scored & (table.days >= np.datetime64(window["day"].min().date()))
+    _method_section(data, table, out.prob(prod), in_window)
+
 
 COMMANDS = {"market": cmd_market, "ratings": cmd_ratings, "performance": cmd_performance,
             "families": cmd_families, "settings": cmd_settings, "models": cmd_models,
-            "report": cmd_report}
+            "uncertainty": cmd_uncertainty, "method": cmd_method, "report": cmd_report}
 
 
 def main() -> int:
