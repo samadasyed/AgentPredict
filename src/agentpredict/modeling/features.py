@@ -390,6 +390,52 @@ class FeatureBuilder:
         adjusted = f.adj_num / (f.adj_den + weight[_ADJ]) * _SCALE[_ADJ]
         return np.concatenate([base, career * _SCALE, recent * _SCALE, adjusted])
 
+    def profile(self, fighter_id: int, on: date) -> dict:
+        """Plain as-of facts about one fighter, each rate with its sample size.
+
+        Unlike the model inputs these are *not* shrunk: a page should show what
+        actually happened and over how much evidence. A rate with nothing behind
+        it is None.
+        """
+        f = self.fighters.get(fighter_id, _NEW)
+        attrs = self.attributes.get(fighter_id) or FighterAttributes()
+        c = f.career
+
+        def rate(numerator: str, denominator: str, scale: float = 1.0, *, complement=False):
+            n = float(c[_S[denominator]])
+            if n <= 0:
+                return {"value": None, "sample": 0.0}
+            value = float(c[_S[numerator]]) / n
+            return {"value": (1 - value if complement else value) * scale, "sample": round(n, 1)}
+
+        return {
+            "fighter_id": fighter_id,
+            "ufc_bouts": f.n,
+            "wins": f.wins, "losses": f.losses, "draws": f.draws,
+            "no_contests": f.n - f.wins - f.losses - f.draws,
+            "cage_minutes": round(f.seconds / 60, 1),
+            "last_fight": f.last_day.isoformat() if f.last_day else None,
+            "days_since_last_fight": (on - f.last_day).days if f.last_day else None,
+            "age": round((on - attrs.date_of_birth).days / 365.25, 1)
+            if attrs.date_of_birth else None,
+            "height_in": attrs.height_in, "reach_in": attrs.reach_in, "stance": attrs.stance,
+            "rating": round(self.glicko.rating(fighter_id), 1),
+            "rating_rd": round(self.glicko.deviation(fighter_id, on), 1),
+            "elo": round(self.elo.rating(fighter_id, on), 1),
+            "performance_rating": round(self.perf.rating(fighter_id, on), 1),
+            # value, and the sample it rests on (minutes or attempts)
+            "sig_strikes_landed_per_min": rate("sig_l", "minutes"),
+            "sig_strikes_absorbed_per_min": rate("o_sig_l", "minutes"),
+            "sig_strike_accuracy": rate("sig_l", "sig_a"),
+            "sig_strike_defence": rate("o_sig_l", "o_sig_a", complement=True),
+            "knockdowns_per_15_min": rate("kd", "minutes", 15.0),
+            "takedowns_per_15_min": rate("td_l", "minutes", 15.0),
+            "takedown_accuracy": rate("td_l", "td_a"),
+            "takedown_defence": rate("o_td_l", "o_td_a", complement=True),
+            "submission_attempts_per_15_min": rate("sub", "minutes", 15.0),
+            "control_time_share": rate("ctrl", "ctrl_min", 1 / 60),
+        }
+
     # ── update (the only place results and statistics enter) ─────────────────
 
     def update(self, bout: BoutRow, stats: Mapping[int, np.ndarray] | None) -> float:
@@ -531,10 +577,12 @@ def performance_differentials(mine: np.ndarray, theirs: np.ndarray, duration_s: 
     minutes = duration_s / 60
     sig_m, sig_t = mine[_R["sig_l"]], theirs[_R["sig_l"]]
     head_m, head_t = mine[_R["head_l"]], theirs[_R["head_l"]]
+    tracked = bool(mine[_R["ctrl_tracked"]] and theirs[_R["ctrl_tracked"]])
+    control = (mine[_R["ctrl"]] - theirs[_R["ctrl"]]) / duration_s if tracked else 0.0
     return np.array([
         (sig_m - sig_t) / (sig_m + sig_t + 10),                 # share of significant strikes
         mine[_R["kd"]] - theirs[_R["kd"]],                      # knockdowns
-        (mine[_R["ctrl"]] - theirs[_R["ctrl"]]) / duration_s,   # share of the bout in control
+        control,                                                # share of the bout in control
         (mine[_R["td_l"]] - theirs[_R["td_l"]]) / (minutes + 5) * 5,
         mine[_R["sub"]] - theirs[_R["sub"]],                    # submission attempts
         (head_m - head_t) / (head_m + head_t + 10),             # share of head strikes
