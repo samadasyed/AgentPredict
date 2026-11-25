@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 from agentpredict import db
@@ -127,6 +128,74 @@ def _cmd_load_odds(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_rate(args: argparse.Namespace) -> int:
+    from agentpredict.ratings import store
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else None
+    print(json.dumps(store.rebuild(conn, as_of=as_of), indent=2))
+    return 0
+
+
+def _cmd_backtest(args: argparse.Namespace) -> int:
+    from agentpredict.evaluation import report
+    from agentpredict.ingest import kaggle_odds
+    from agentpredict.modeling import backtest, features, lineup
+    from agentpredict.modeling.dataset import load_bouts
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    bouts = load_bouts(conn)
+    table = features.build_feature_table(
+        bouts, features.load_fighter_attributes(conn), features.load_fight_stats(conn))
+    folds = backtest.make_folds(lineup.FIRST_FOLD, bouts[-1].day, months=lineup.REFIT_MONTHS)
+    forecasts = backtest.walk_forward(table, lineup.headline_models(), folds,
+                                      blends=lineup.HEADLINE_BLENDS)
+    market = kaggle_odds.market_probabilities(conn)
+    written = backtest.store_forecasts(conn, forecasts, lineup.STORED_MODELS, market=market)
+    print(f"{written} rows written to backtest_forecasts ({len(folds)} folds, "
+          f"the last one fitted on bouts before {folds[-1].start})")
+
+    frame = report.scored_frame(forecasts, market)
+    names = [*lineup.STORED_MODELS, "market"]
+    for label, part in (
+        (f"{lineup.SCORE_FROM} to {lineup.BLIND_FROM} (development window)",
+         frame[(frame["day"] >= str(lineup.SCORE_FROM)) & (frame["day"] < str(lineup.BLIND_FROM))]),
+        (f"{lineup.BLIND_FROM} onward (never used for model selection)",
+         frame[frame["day"] >= str(lineup.BLIND_FROM)]),
+    ):
+        if part.empty:
+            continue
+        print(f"\nOut-of-sample, {label}; 95% event-clustered intervals")
+        summary = report.metric_table(part, names, n_resamples=args.resamples)
+        for name, row in summary.iterrows():
+            print(f"  {name:22s} n={row['n']:5d}  log loss {report.format_interval(row['log_loss'])}"
+                  f"  accuracy {report.format_interval(row['accuracy'], 3)}")
+        if "market" not in summary.index:
+            continue
+        gap = report.versus(part, lineup.PRODUCTION_MODEL, "market", n_resamples=args.resamples)
+        print(f"  {lineup.PRODUCTION_MODEL} minus market on {gap['n']} priced bouts: log loss "
+              f"{report.format_interval(gap['d_log_loss'], signed=True)}")
+    return 0
+
+
+def _cmd_train(args: argparse.Namespace) -> int:
+    from agentpredict.modeling import production
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path, read_only=True)
+    cutoff = date.fromisoformat(args.cutoff) if args.cutoff else None
+    artifact = production.train(conn, cutoff)
+    path = production.save(artifact, settings.models_dir)
+    print(f"{artifact.model} trained on {artifact.n_train} decisive bouts through "
+          f"{artifact.trained_through} -> {path}")
+    print(json.dumps(artifact.metrics, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="AgentPredict MMA operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -167,6 +236,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("csv", type=Path)
     p.add_argument("--report", help="write unmatched and suspect rows to this JSON file")
     p.set_defaults(func=_cmd_load_odds)
+
+    p = sub.add_parser("rate", help="recompute fighter_rating_history and fighter_current_rating")
+    p.add_argument("--as-of", help="date 'current' refers to (YYYY-MM-DD; default today)")
+    p.set_defaults(func=_cmd_rate)
+
+    p = sub.add_parser("backtest", help="run the walk-forward backtest; fill backtest_forecasts")
+    p.add_argument("--resamples", type=int, default=1000, help="bootstrap resamples for the summary")
+    p.set_defaults(func=_cmd_backtest)
+
+    p = sub.add_parser("train", help="fit the production model and save a versioned artifact")
+    p.add_argument("--cutoff", help="train only on bouts before this date (YYYY-MM-DD)")
+    p.set_defaults(func=_cmd_train)
 
     args = parser.parse_args(argv)
     return args.func(args)
