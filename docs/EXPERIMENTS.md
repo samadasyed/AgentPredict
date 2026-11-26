@@ -229,3 +229,193 @@ with statistics the score names the winner 86.4% of the time (log loss
 **Decision.** `model/elo` and `model/glicko` are the rating baselines.
 Glicko (RD₀ 200, drift 4/day, fractional decisions) is the rating the site
 displays. The performance rating becomes a model input.
+
+## E-004 — Which features earn their place (2026-12-06)
+
+**Question.** Of everything we can compute about two fighters before a bout,
+what actually improves the forecast?
+
+**Setup.** `agentpredict.modeling.features` makes one chronological pass and,
+for each bout, emits 93 per-fighter quantities computed from strictly earlier
+days (a whole day's features are emitted before any of that day's results
+are applied). The model sees only **differences** (fighter A minus fighter
+B) plus 4 interaction terms: 97 inputs, each of which changes sign if the
+fighters are swapped. The model is a ridge-penalised logistic regression
+with **no intercept**, so P(A beats B) = 1 − P(B beats A) exactly and listing
+order cannot be learned. Rates (strikes per minute, takedown accuracy, …)
+are shrunk toward the running average of the bout's division, worth three
+typical bouts of evidence, so a one-bout fighter does not look extreme.
+Three versions of every rate: career, recency-weighted (two-year half-life),
+and opponent-adjusted (how much more the fighter did than that opponent
+usually allows). A fighter with no UFC bout has `debut = 1` and division-
+average rates. Experiment: `families`. All rows are walk-forward on the
+6,035 development bouts.
+
+Each family on its own (ridge strength 100):
+
+| Family (inputs) | Log loss | Accuracy | | Family (inputs) | Log loss | Accuracy |
+|---|---|---|---|---|---|---|
+| Performance rating (1) | 0.6650 | 0.5974 | | Form: streak, weighted form, last result (3) | 0.6835 | 0.5543 |
+| Recent rates (22) | 0.6688 | 0.5911 | | Experience (6) | 0.6844 | 0.5587 |
+| Opponent-adjusted rates (14) | 0.6704 | 0.5803 | | Reach and height (2) | 0.6918 | 0.5147 |
+| Career rates (22) | 0.6707 | 0.5889 | | Layoff (2) | 0.6929 | 0.5133 |
+| Interactions (4) | 0.6740 | 0.5881 | | Strength of schedule (2) | 0.6930 | 0.5257 |
+| Elo, Glicko, RD (3) | 0.6756 | 0.5710 | | Stance (2) | 0.6933 | 0.5071 |
+| Win/finish record (9) | 0.6791 | 0.5635 | | Weight-class move (2) | 0.6936 | 0.4979 |
+| Age (3) | 0.6806 | 0.5693 | | *Coin flip* | *0.6931* | *0.5000* |
+
+All 97 inputs together, and what happens when one family is removed
+(reference: all inputs at the best ridge strength, 300 → 0.6483):
+
+| Removed family | Δ log loss (95% CI) | | Removed family | Δ log loss (95% CI) |
+|---|---|---|---|---|
+| Age | **+0.0016 (+0.0007 to +0.0025)** | | Reach and height | +0.0002 (−0.0003 to +0.0008) |
+| Experience | +0.0008 (−0.0001 to +0.0018) | | Career rates | −0.0000 (−0.0004 to +0.0004) |
+| Interactions | +0.0006 (−0.0004 to +0.0016) | | Stance | −0.0000 (−0.0007 to +0.0008) |
+| Elo, Glicko, RD | +0.0005 (−0.0001 to +0.0010) | | Form | −0.0001 (−0.0002 to −0.0000) |
+| Performance rating | +0.0005 (+0.0000 to +0.0010) | | Layoff | −0.0001 (−0.0009 to +0.0005) |
+| Recent rates | +0.0005 (−0.0001 to +0.0011) | | Opponent-adjusted rates | −0.0001 (−0.0008 to +0.0007) |
+| Win/finish record | +0.0004 (−0.0004 to +0.0011) | | Weight-class move | −0.0005 (−0.0010 to +0.0001) |
+| Strength of schedule | +0.0004 (−0.0004 to +0.0012) | | | |
+
+Compact sets against all 97 inputs:
+
+| Inputs | Log loss | Accuracy | Calib. slope | Δ log loss vs all 97 |
+|---|---|---|---|---|
+| All 97, ridge 300 | 0.6483 | 0.6205 | 0.97 | — |
+| Core (ratings, performance, experience, age, reach/height) + 22 recent rates + interactions (41) | 0.6474 | 0.6244 | 0.97 | −0.0009 (−0.0030 to +0.0013) |
+| **Production: core + 14 recent rates (29)** | **0.6475** | **0.6254** | **1.01** | −0.0007 (−0.0032 to +0.0017) |
+| Production with career instead of recent rates | 0.6484 | 0.6244 | 0.99 | +0.0001 (−0.0022 to +0.0024) |
+| Production with opponent-adjusted instead of recent rates | 0.6493 | 0.6234 | 0.97 | +0.0010 (−0.0013 to +0.0033) |
+
+Dropping single inputs from the production set: removing age costs
+**+0.0037 (+0.0019 to +0.0054)**, by far the most; the performance rating
++0.0012 (+0.0002 to +0.0023); takedowns landed per 15 minutes +0.0011
+(−0.0000 to +0.0023). Glicko, takedowns conceded and takedown accuracy are
+each worth +0.0005 to +0.0006 with intervals that just exclude zero. No other
+input is worth more than 0.0007 and almost all of their intervals include
+zero. Removing Elo, the squared-age term, strikes landed per minute, or
+either knockdown rate changes nothing (|Δ| ≤ 0.0002).
+
+**Findings.**
+
+1. **The whole feature set is worth 0.027 of log loss over the best Elo**
+   (0.6475 against 0.6742), and most of it comes from three things: how past
+   bouts went (performance rating and in-fight rates), **age**, and the
+   ratings. Age is the single most valuable input and nothing substitutes
+   for it.
+2. **Most of what MMA folklore cares about did not survive.** Layoff length,
+   stance (southpaw, switch), moving up or down a division and strength of
+   schedule are no better than a coin flip on their own. Win streaks and
+   form, the win/finish record and knockout-loss history carry a little on
+   their own and add nothing once the ratings and rates are present. None of
+   these is in the production model.
+3. Opponent-adjusting the rates — the feature we expected most from — is
+   *not* better than plain recency-weighted rates (0.6493 against 0.6475 in
+   the production set, +0.0010 with an interval spanning zero), and adding it
+   on top changes nothing. The performance rating already carries opponent
+   strength.
+4. Recent, career and opponent-adjusted rates are interchangeable to within
+   0.002. We kept the recency-weighted ones (best point estimate, and they
+   track a fighter who has changed).
+5. A 29-input model scores the same as the 97-input one. We ship the small
+   one: fewer ways to be wrong, and an explanation a reader can follow.
+6. Also tried and dropped: position on the card (main event, main card,
+   prelim) as a feature — no change beyond ±0.001 — and it would have been a
+   backdoor for the promoter's opinion in any case.
+
+**A leak we caught.** An "attribute missing" indicator (no reach, no date of
+birth on file) looked predictive. It is not pre-fight information: profile
+completeness is as of *today*, and fighters whose UFC careers ended quickly
+are the ones with incomplete profiles (reach is missing for 757 of 2,787
+fighters, date of birth for 186). The indicators were removed; where either
+fighter's attribute is missing the difference is set to zero and nothing
+else is told to the model. The only missingness flag kept is `debut` (no
+earlier UFC bout), which is known before the bout by construction.
+
+**Decision.** The production inputs are the 29 listed in
+`agentpredict.modeling.lineup.FEATURE_GROUPS`; ridge strength 100.
+
+## E-005 — Settings that turned out not to matter (2026-12-06)
+
+**Question.** How sensitive is the production model to the knobs we had to
+set?
+
+**Setup.** One change at a time against the production model (0.6475);
+experiment `settings`.
+
+| Variant | Log loss | Calib. slope | Δ log loss vs production (95% CI) |
+|---|---|---|---|
+| Ridge strength 30 (production: 100) | 0.6474 | 0.94 | −0.0002 (−0.0010 to +0.0006) |
+| Ridge strength 300 | 0.6487 | 1.11 | +0.0012 (+0.0002 to +0.0021) |
+| Shrinkage prior worth 1 bout (production: 3) | 0.6476 | 1.00 | +0.0001 (−0.0006 to +0.0007) |
+| Shrinkage prior worth 8 bouts | 0.6477 | 1.01 | +0.0001 (−0.0004 to +0.0007) |
+| Recent-rate half-life 1 year (production: 2) | 0.6479 | 1.01 | +0.0003 (−0.0003 to +0.0010) |
+| Recent-rate half-life 4 years | 0.6477 | 1.00 | +0.0002 (−0.0003 to +0.0007) |
+| Training labels softened 25% toward the performance score | 0.6477 | 1.06 | +0.0002 (−0.0003 to +0.0007) |
+| … 50% | 0.6483 | 1.11 | +0.0008 (−0.0002 to +0.0017) |
+| … 100% | 0.6502 | 1.19 | +0.0027 (+0.0008 to +0.0045) |
+| Old training bouts down-weighted, half-life 4 years | 0.6477 | 1.07 | +0.0002 (−0.0010 to +0.0014) |
+| … half-life 8 years | 0.6474 | 1.04 | −0.0002 (−0.0009 to +0.0006) |
+| Train only on bouts from 2001 / from 2005 | 0.6476 / 0.6476 | 1.01 / 1.00 | +0.0001 / +0.0000 (both spanning zero) |
+| Re-fit every 3 months / every 6 months (production: 12) | 0.6474 / 0.6473 | 1.00 / 1.00 | −0.0002 / −0.0002 (both spanning zero) |
+
+**Findings.** Nothing here moves the score by more than 0.0003 except two
+things that make it worse: too much regularisation, and training on the
+performance score instead of the result. In particular, re-fitting more often
+than once a year buys nothing, and neither does forgetting old bouts.
+
+**Decision.** Keep the simplest setting in every row: ridge 100, prior worth
+3 bouts, two-year half-life, hard labels, all history equally weighted,
+yearly re-fit.
+
+## E-006 — Model class, calibration and stacking (2026-12-06)
+
+**Question.** Does a non-linear model, a calibration step, or a stack beat
+the plain logistic regression?
+
+**Setup.** Experiment `models`. The gradient-boosted model (LightGBM) is
+trained on both orientations of every bout and its forecast is half the
+difference of the two orientations' scores, which makes it exactly
+antisymmetric whatever the trees learned; it sees all 97 inputs plus 8
+symmetric context features (division, gender, five rounds, title, both
+fighters' average experience and age, …) that a linear model cannot use.
+"+cal" is a one-parameter slope on the log-odds; the stack is a no-intercept
+logistic regression on the members' log-odds. Both are fitted each year on
+earlier years' out-of-sample forecasts only.
+
+| Model | Log loss | Accuracy | Calib. slope | Δ log loss vs production (95% CI) |
+|---|---|---|---|---|
+| `model/elo` | 0.6742 | 0.5814 | 0.86 | +0.0267 (+0.0207 to +0.0322) |
+| `model/glicko` | 0.6746 | 0.5787 | 0.73 | +0.0271 (+0.0209 to +0.0333) |
+| **`model/logistic-v1` (production)** | **0.6475** | **0.6254** | **1.01** | — |
+| Logistic, all 97 inputs | 0.6483 | 0.6205 | 0.97 | +0.0007 (−0.0017 to +0.0032) |
+| `model/gbm` (300 trees) | 0.6505 | 0.6176 | 0.91 | +0.0030 (−0.0001 to +0.0062) |
+| GBM, 600 two-leaf trees | 0.6501 | 0.6202 | 0.98 | +0.0026 (−0.0003 to +0.0055) |
+| GBM, 500 trees of depth 4 | 0.6499 | 0.6183 | 0.89 | +0.0023 (−0.0009 to +0.0056) |
+| GBM, production inputs only | 0.6505 | 0.6146 | 0.93 | +0.0030 (+0.0006 to +0.0054) |
+| GBM, two other seeds | 0.6503 / 0.6505 | 0.6183 / 0.6187 | 0.92 / 0.91 | +0.0028 / +0.0030 |
+| `model/logistic-v1+cal` | 0.6478 | 0.6254 | 1.04 | +0.0003 (−0.0001 to +0.0007) |
+| `model/gbm` + cal | 0.6518 | 0.6176 | 1.14 | +0.0043 (+0.0015 to +0.0070) |
+| `model/stack` (logistic + GBM) | 0.6473 | 0.6260 | 1.07 | −0.0003 (−0.0013 to +0.0007) |
+| Stack of logistic + GBM + Glicko | 0.6473 | 0.6268 | 1.06 | −0.0002 (−0.0014 to +0.0010) |
+| Plain average of logistic and GBM log-odds | 0.6470 | 0.6242 | 1.01 | −0.0005 (−0.0020 to +0.0011) |
+
+**Findings.**
+
+1. **Gradient boosting is not better than logistic regression here; every
+   variant is 0.002–0.003 worse.** With a few thousand training bouts and a
+   signal this weak there is no non-linear structure for trees to find that
+   survives out of sample.
+2. **The logistic model needs no calibration step.** Its out-of-sample
+   calibration slope is 1.005 (0.909 to 1.097) and its expected calibration
+   error 0.0135; the fitted correction settles at 1.00–1.01 from 2019 on and
+   makes the score 0.0003 worse. Ridge regularisation chosen by log loss is
+   already the calibration.
+3. Stacking or averaging the two gains at most 0.0005, with intervals
+   comfortably spanning zero, for double the machinery and no additive
+   explanation.
+
+**Decision.** Ship the plain logistic regression: no calibrator, no stack.
+`model/gbm` and `model/stack` stay in the backtest as comparison rows so the
+choice can be re-examined as data accumulates.
