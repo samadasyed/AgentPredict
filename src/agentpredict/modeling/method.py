@@ -79,7 +79,8 @@ class MethodModel:
     judges before 2005, about half do now), and a model fitted on all of
     history blames that drift on whatever else rose over the same years,
     then over-forecasts decisions by about three points. Eight recent years
-    removes most of that (E-010).
+    reduce the bias and score better on every measure; they do not remove it
+    (E-010).
     """
 
     winner: tuple[str, ...] = WINNER_FEATURES

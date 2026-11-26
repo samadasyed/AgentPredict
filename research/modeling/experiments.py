@@ -328,7 +328,7 @@ def cmd_settings(data: Data) -> None:
         data.line(f"refit every {months} months", out.prob("m"), ref=ref)
 
 
-# ── E-005: model classes, calibration, stacking ──────────────────────────────
+# ── E-006: model classes, calibration, stacking ──────────────────────────────
 
 
 def cmd_models(data: Data) -> None:
