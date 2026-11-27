@@ -255,7 +255,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=_cmd_rate)
 
     p = sub.add_parser("backtest", help="run the walk-forward backtest; fill backtest_forecasts")
-    p.add_argument("--resamples", type=int, default=1000, help="bootstrap resamples for the summary")
+    p.add_argument("--resamples", type=int, default=2000,
+                   help="bootstrap resamples for the summary (2000 matches docs/EXPERIMENTS.md)")
     p.set_defaults(func=_cmd_backtest)
 
     p = sub.add_parser("train", help="fit the production model and save a versioned artifact")
