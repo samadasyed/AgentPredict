@@ -13,10 +13,12 @@ one stays on the record.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from agentpredict import ledger
@@ -32,6 +34,8 @@ __all__ = [
     "issue",
     "lock_time",
     "market_source",
+    "model_source",
+    "publish_checkpoint",
 ]
 
 # The latest forecast issued before this time on the event's date is the one graded.
@@ -86,6 +90,42 @@ def market_source(conn: sqlite3.Connection, bout: sqlite3.Row, now: datetime) ->
     return Proposal(f"market/{view.venue}", view.prob_a, {
         "observed_at": view.observed_at, "spread": view.spread, "volume": view.volume,
         "market": view.venue_slug})
+
+
+def model_source(artifact: Any = None) -> Source:
+    """A source that asks the production model (``modeling.production``).
+
+    ``artifact`` defaults to the latest trained one. The forecaster is named
+    after the model (``model/logistic-v1``); the artifact's training cut-off
+    and a digest of its numbers go into each entry, so a forecast can be
+    traced to the exact coefficients that produced it.
+    """
+    import hashlib
+    from datetime import date
+
+    # Imported here: the model needs numpy, which the website does not.
+    from agentpredict.config import load_settings
+    from agentpredict.modeling import production
+
+    if artifact is None:
+        artifact = production.load_latest(load_settings().models_dir)
+    digest = hashlib.sha256(ledger.canonical_json(
+        {"features": artifact.features, "scale": artifact.scale, "coef": artifact.coef}
+    ).encode()).hexdigest()[:16]
+
+    def source(conn: sqlite3.Connection, bout: sqlite3.Row, now: datetime) -> Proposal | None:
+        forecast = production.forecast_matchup(
+            conn, bout["fighter_a_id"], bout["fighter_b_id"], date.fromisoformat(bout["event_date"]),
+            scheduled_rounds=bout["scheduled_rounds"] or 3,
+            is_title_fight=bool(bout["is_title_fight"]),
+            weight_class=bout["weight_class"], artifact=artifact)
+        if not 0 < forecast.prob_a < 1:
+            return None
+        return Proposal(artifact.model, forecast.prob_a, {
+            "trained_through": artifact.trained_through, "artifact": digest,
+            "factors": {f.name: round(f.log_odds, 4) for f in forecast.factors}})
+
+    return source
 
 
 def open_bouts(conn: sqlite3.Connection, now: datetime) -> list[sqlite3.Row]:
@@ -148,3 +188,28 @@ def checkpoint(conn: sqlite3.Connection, anchor: str, anchor_ref: str | None = N
                VALUES (?, ?, ?, ?, ?)""",
             (_stamp(now or datetime.now(UTC)), head[0], head[1], anchor, anchor_ref))
     return head
+
+
+def publish_checkpoint(conn: sqlite3.Connection, path: Path | str, *,
+                       now: datetime | None = None) -> dict | None:
+    """Append the chain head to a checkpoint file meant to be committed and pushed.
+
+    Each line commits us to every forecast issued up to that point: anyone
+    holding an old copy of the file can check that the ledger still contains
+    that hash (``ledger.verify(conn, expect_contains=...)``). Returns the line
+    written, or None when the head has not moved since the last line.
+    """
+    head = ledger.head(conn)
+    if head is None:
+        return None
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if lines and json.loads(lines[-1])["entry_hash"] == head[1]:
+        return None
+    moment = now or datetime.now(UTC)
+    line = {"created_at": _stamp(moment), "entries": head[0], "entry_hash": head[1]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(line) + "\n")
+    checkpoint(conn, "git", str(path.name), now=moment)
+    return line
