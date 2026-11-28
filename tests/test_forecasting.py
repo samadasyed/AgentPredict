@@ -98,3 +98,42 @@ def test_checkpoint_records_the_head(conn):
     assert head == ledger.head(conn)
     row = conn.execute("SELECT entry_hash, anchor, anchor_ref FROM ledger_checkpoints").fetchone()
     assert tuple(row) == (head[1], "git", "abc123")
+
+
+def test_model_source_issues_the_production_forecast_with_its_provenance(league, league_conn):
+    from agentpredict.modeling import production
+
+    artifact = production.train(league_conn)
+    card_day = league.bouts[-1].day + timedelta(days=30)
+    a, b = league.bouts[-1].fighter_a, league.bouts[-1].fighter_b
+    with league_conn:
+        league_conn.execute(
+            "INSERT INTO events (event_id, slug, name, event_date, status) "
+            "VALUES (900001, 'next', 'Next', ?, 'scheduled')", (card_day.isoformat(),))
+        league_conn.execute(
+            "INSERT INTO fights (fight_id, event_id, fighter_a_id, fighter_b_id, status) "
+            "VALUES (900001, 900001, ?, ?, 'scheduled')", (a, b))
+    now = datetime(card_day.year, card_day.month, card_day.day, tzinfo=UTC) - timedelta(days=3)
+    report = forecasting.issue(league_conn, [forecasting.model_source(artifact)], now=now)
+    expected = production.forecast_matchup(league_conn, a, b, card_day, artifact=artifact)
+    (entry,) = list(ledger.entries(league_conn))
+    assert report.issued[0]["forecaster"] == entry.forecaster == artifact.model
+    assert entry.prob_a == pytest.approx(expected.prob_a, abs=1e-6)
+    assert f'"trained_through":"{artifact.trained_through}"' in entry.detail_json
+    assert '"artifact":"' in entry.detail_json and '"factors":{' in entry.detail_json
+    # Unchanged data and model: a second run adds nothing.
+    assert forecasting.issue(league_conn, [forecasting.model_source(artifact)], now=now).issued == []
+
+
+def test_published_checkpoints_accumulate_one_line_per_new_head(conn, tmp_path):
+    path = tmp_path / "ledger" / "checkpoints.jsonl"
+    assert forecasting.publish_checkpoint(conn, path) is None and not path.exists()
+    forecasting.issue(conn, [fixed(0.62)], now=NOW)
+    first = forecasting.publish_checkpoint(conn, path, now=NOW)
+    assert first == {"created_at": "2026-12-08T15:00:00Z", "entries": 1,
+                     "entry_hash": ledger.head(conn)[1]}
+    assert forecasting.publish_checkpoint(conn, path, now=NOW) is None      # head unchanged
+    forecasting.issue(conn, [fixed(0.70)], now=NOW + timedelta(hours=1))
+    forecasting.publish_checkpoint(conn, path, now=NOW + timedelta(hours=1))
+    assert len(path.read_text().splitlines()) == 2
+    assert ledger.verify(conn, expect_contains=first["entry_hash"]) == 2
