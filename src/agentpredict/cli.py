@@ -96,9 +96,19 @@ def _cmd_forecast(args: argparse.Namespace) -> int:
     settings = load_settings()
     conn = db.connect(settings.db_path)
     db.migrate(conn)
-    report = forecasting.issue(conn, [forecasting.market_source], dry_run=args.dry_run)
+    sources, notes = [], []
+    try:
+        sources.append(forecasting.model_source())
+    except (FileNotFoundError, ImportError) as exc:
+        notes.append(f"model forecasts skipped: {exc}")
+    sources.append(forecasting.market_source)
+    report = forecasting.issue(conn, sources, dry_run=args.dry_run)
+    if args.checkpoint and not args.dry_run:
+        line = forecasting.publish_checkpoint(conn, args.checkpoint)
+        notes.append(f"checkpoint appended to {args.checkpoint}" if line
+                     else "checkpoint unchanged")
     head = ledger.head(conn)
-    print(json.dumps({**report.as_dict(), "dry_run": args.dry_run,
+    print(json.dumps({**report.as_dict(), "notes": notes, "dry_run": args.dry_run,
                       "ledger_head": head[1] if head else None}, indent=2))
     return 0
 
@@ -237,6 +247,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser(
         "forecast", help="append new or changed forecasts for upcoming bouts to the ledger")
     p.add_argument("--dry-run", action="store_true", help="show what would be issued; write nothing")
+    p.add_argument("--checkpoint", type=Path, metavar="FILE",
+                   help="append the ledger head to this file (commit and push it to publish)")
     p.set_defaults(func=_cmd_forecast)
 
     p = sub.add_parser("serve", help="run the website (loopback by default)")
