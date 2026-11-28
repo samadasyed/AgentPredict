@@ -223,7 +223,7 @@ uv run ap backtest                     # backtest_forecasts; prints the headline
 uv run ap train                        # <data_dir>/models/logistic-v1_<last bout date>.json
 ```
 
-About 35 seconds in total. Every command is idempotent and replaces its own
+Under a minute in total. Every command is idempotent and replaces its own
 output. `ap train --cutoff YYYY-MM-DD` fits on bouts before a date (the file
 is named for the last bout used). `ap rate --as-of YYYY-MM-DD` computes the
 tables as they would have stood on a date.

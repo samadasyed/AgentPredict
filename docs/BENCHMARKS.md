@@ -118,4 +118,4 @@ decision. Not yet exposed through `forecast_matchup`.
 | Completed bouts in the database | 9,027 (1994-03-11 to 2026-12-05); 37 have no round statistics |
 | Odds rows joined | 6,922 of 6,924 priced rows (99.97%); 6,897 usable after dropping 25 implausible books |
 | Derived tables | `fighter_rating_history` 18,054 rows; `fighter_current_rating` 2,791 fighters (810 active); `backtest_forecasts` 47,371 rows |
-| Full rebuild (`ap load-odds`, `ap rate`, `ap backtest`, `ap train`) | about 35 seconds on the project server (7 + 1 + 22 + 3) |
+| Full rebuild (`ap load-odds`, `ap rate`, `ap backtest`, `ap train`) | under a minute on the project server (7 + 1 + 40 + 3 seconds) |
