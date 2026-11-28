@@ -1,0 +1,4 @@
+Matchup JSON:
+{matchup_json}
+
+Write the matchup preview now (200-400 words).

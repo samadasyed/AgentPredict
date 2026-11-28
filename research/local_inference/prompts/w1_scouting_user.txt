@@ -1,0 +1,4 @@
+Fighter profile JSON:
+{profile_json}
+
+Write the scouting report now (150-250 words).
