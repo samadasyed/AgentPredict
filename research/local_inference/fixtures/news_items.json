@@ -1,0 +1,65 @@
+{
+  "_notice": "SYNTHETIC TEST FIXTURES. Every fighter, gym, event and news item below is fictional and was written only to benchmark structured extraction. 'gold' is the hand-labelled expected output.",
+  "items": [
+    {
+      "id": "n01",
+      "text": "Lightweight contender Marcus Oyelaran has withdrawn from his March 14 main event against Dmitri Sokolov after tearing the ACL in his left knee during wrestling practice on Tuesday, his manager confirmed to reporters. Oyelaran is expected to undergo surgery next week and faces a recovery of nine to twelve months. The promotion is seeking a replacement opponent for Sokolov.",
+      "gold": {"fighter_name": "Marcus Oyelaran", "event_type": "injury", "body_part": "knee", "severity": "severe", "bout_status": "off", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n02",
+      "text": "Bantamweight Rafael 'Tico' Mendoza came in heavy at Friday's official weigh-ins, tipping the scale at 138.5 pounds for his non-title bout, 2.5 pounds over the 136-pound limit. The fight with Kenji Arakawa will proceed at a catchweight, with Mendoza forfeiting 30 percent of his purse to his opponent, commission officials announced.",
+      "gold": {"fighter_name": "Rafael Mendoza", "event_type": "weight_miss", "body_part": null, "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": 2.5, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n03",
+      "text": "After six years at Ironwood MMA in Denver, welterweight Tomasz Zielinski announced on social media that he has relocated to Florida and will now train full time at Coastal Combat Club. 'I needed new looks and better wrestling partners,' Zielinski wrote. His next fight, against Andre Bishop on May 2, is unaffected.",
+      "gold": {"fighter_name": "Tomasz Zielinski", "event_type": "camp_change", "body_part": null, "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": null, "old_camp": "Ironwood MMA", "new_camp": "Coastal Combat Club", "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n04",
+      "text": "The promotion announced its second-quarter schedule on Monday, confirming events in Las Vegas, Abu Dhabi and Sao Paulo. Flyweight champion Lucia Ferreira is expected to headline the Sao Paulo card, though no opponent has been named. Tickets go on sale next month.",
+      "gold": {"fighter_name": null, "event_type": "none", "body_part": null, "severity": "unknown", "bout_status": "unknown", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n05",
+      "text": "Multiple sources close to the camp tell us that heavyweight Viktor Draganov may have suffered a broken right hand in sparring last week, although his team has not commented and the injury has not been confirmed. Draganov is currently scheduled to face Elijah Brooks on April 18; as of now the bout remains on the card.",
+      "gold": {"fighter_name": "Viktor Draganov", "event_type": "injury", "body_part": "hand", "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "rumor"}
+    },
+    {
+      "id": "n06",
+      "text": "Featherweight Soo-ah Park is out of Saturday's co-main event after suffering a deep cut above her left eye in her final sparring session, the promotion confirmed Thursday. Stepping in on two days' notice is Brazilian prospect Camila Duarte, who will now face Hannah Whitfield in a three-round bout.",
+      "gold": {"fighter_name": "Soo-ah Park", "event_type": "injury", "body_part": "eye", "severity": "moderate", "bout_status": "changed", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": "Camila Duarte", "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n07",
+      "text": "Middleweight Darius Okafor on Wednesday denied a report that he had split with longtime coach Ray Castellano and left Summit Fight Team. 'Fake news. I'm in the gym with Coach Ray right now,' Okafor said in a video. He fights Luka Petrovic on June 6.",
+      "gold": {"fighter_name": "Darius Okafor", "event_type": "none", "body_part": null, "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n08",
+      "text": "Strawweight title challenger Ingrid Halvorsen weighed in at 116 pounds on her first attempt Friday morning, one pound over the 115-pound championship limit. She did not use the additional hour and is ineligible to win the belt; the main event against champion Mei Tanaka goes ahead as scheduled, with Halvorsen fined 20 percent of her purse.",
+      "gold": {"fighter_name": "Ingrid Halvorsen", "event_type": "weight_miss", "body_part": null, "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": 1.0, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n09",
+      "text": "Light heavyweight Jamal Whitaker told a podcast on Tuesday that he fought his last bout with a sprained right ankle and 'couldn't throw a single kick.' Whitaker, who lost a decision to Anton Volkov in January, says the ankle is now fully healed and he is targeting a return in the summer. No fight has been booked.",
+      "gold": {"fighter_name": "Jamal Whitaker", "event_type": "injury", "body_part": "ankle", "severity": "minor", "bout_status": "unknown", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n10",
+      "text": "The state athletic commission has suspended lightweight Oleksandr Bondar for six months after an out-of-competition sample tested positive for a banned diuretic, officials confirmed. His April 25 bout with Mateo Rivas has been cancelled. Bondar's team says it will appeal.",
+      "gold": {"fighter_name": "Oleksandr Bondar", "event_type": "suspension", "body_part": null, "severity": "unknown", "bout_status": "off", "weight_missed_by_lbs": null, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n11",
+      "text": "Flyweight Diego Salcedo weighed in at 57.6 kilograms for his bout in Tokyo, 0.4 kg over the 57.2 kg non-title allowance, roughly 0.9 pounds heavy. Opponent Hiro Matsuda accepted the fight at a catchweight and it remains on the card, officials said.",
+      "gold": {"fighter_name": "Diego Salcedo", "event_type": "weight_miss", "body_part": null, "severity": "unknown", "bout_status": "on", "weight_missed_by_lbs": 0.9, "old_camp": null, "new_camp": null, "replacement_opponent": null, "source_confidence": "confirmed"}
+    },
+    {
+      "id": "n12",
+      "text": "It is being reported, though not yet announced by either gym, that former bantamweight champion Nadia Rahimi has left Apex Striking Academy and has been training at Red Lotus Muay Thai in Phuket for the past month. Rahimi has no fight scheduled.",
+      "gold": {"fighter_name": "Nadia Rahimi", "event_type": "camp_change", "body_part": null, "severity": "unknown", "bout_status": "unknown", "weight_missed_by_lbs": null, "old_camp": "Apex Striking Academy", "new_camp": "Red Lotus Muay Thai", "replacement_opponent": null, "source_confidence": "reported"}
+    }
+  ]
+}
