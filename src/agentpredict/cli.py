@@ -113,6 +113,35 @@ def _cmd_forecast(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verify_ledger(args: argparse.Namespace) -> int:
+    from agentpredict import backup, ledger
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path, read_only=True)
+    try:
+        entries = ledger.verify(conn)
+        checkpoints = backup.verify_checkpoints(conn, args.checkpoints) if args.checkpoints else 0
+    except ledger.LedgerError as exc:
+        print(f"LEDGER CHECK FAILED: {exc}", file=sys.stderr)
+        return 1
+    head = ledger.head(conn)
+    print(json.dumps({"entries": entries, "checkpoints_matched": checkpoints,
+                      "ledger_head": head[1] if head else None}, indent=2))
+    return 0
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    from agentpredict import backup
+
+    settings = load_settings()
+    dest = args.dir or settings.data_dir / "backups"
+    path = backup.snapshot(settings.db_path, dest)
+    removed = backup.prune(dest, keep=args.keep)
+    print(json.dumps({"snapshot": str(path), "bytes": path.stat().st_size,
+                      "removed": [p.name for p in removed]}, indent=2))
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -250,6 +279,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--checkpoint", type=Path, metavar="FILE",
                    help="append the ledger head to this file (commit and push it to publish)")
     p.set_defaults(func=_cmd_forecast)
+
+    p = sub.add_parser("verify-ledger", help="recompute the forecast ledger's hash chain")
+    p.add_argument("--checkpoints", type=Path, metavar="FILE",
+                   help="also require every head published in this file to be in the chain")
+    p.set_defaults(func=_cmd_verify_ledger)
+
+    p = sub.add_parser("backup", help="snapshot the database (verified) and prune old snapshots")
+    p.add_argument("--dir", type=Path, help="where snapshots go (default <data_dir>/backups)")
+    p.add_argument("--keep", type=int, default=14, help="snapshots to keep (default 14)")
+    p.set_defaults(func=_cmd_backup)
 
     p = sub.add_parser("serve", help="run the website (loopback by default)")
     p.add_argument("--host", default="127.0.0.1",
