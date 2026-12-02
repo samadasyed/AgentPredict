@@ -85,3 +85,16 @@ def test_elo_outcome_scores_shrink_the_update_for_close_decisions():
     clear.update(bout(1, "x", "y", "b", method="S-DEC"))
     assert close.rating("y") - 1500 == pytest.approx((clear.rating("y") - 1500) * 0.2)
     assert close.rating("x") + close.rating("y") == pytest.approx(3000)
+
+
+def test_win_probability_matches_the_system_and_flattens_with_uncertainty():
+    from agentpredict.ratings.glicko import win_probability
+
+    system = GlickoSystem()
+    system.update(Bout(1, date(2024, 1, 1), "a", "b", "a", None))
+    direct = win_probability(system.rating("a"), system.deviation("a"),
+                             system.rating("b"), system.deviation("b"))
+    assert direct == pytest.approx(system.predict("a", "b"))
+    assert win_probability(1700, 40, 1500, 40) > win_probability(1700, 200, 1500, 200) > 0.5
+    assert win_probability(1500, 80, 1500, 120) == pytest.approx(0.5)
+    assert win_probability(1600, 60, 1500, 90) == pytest.approx(1 - win_probability(1500, 90, 1600, 60))

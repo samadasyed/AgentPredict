@@ -27,7 +27,7 @@ from datetime import date
 
 from agentpredict.ratings.elo import DRAW, NO_CONTEST, WIN_A, WIN_B, Bout
 
-__all__ = ["GlickoConfig", "GlickoRatedBout", "GlickoSystem"]
+__all__ = ["GlickoConfig", "GlickoRatedBout", "GlickoSystem", "win_probability"]
 
 _Q = math.log(10) / 400
 
@@ -63,6 +63,11 @@ def _g(rd: float) -> float:
     return 1 / math.sqrt(1 + 3 * _Q * _Q * rd * rd / (math.pi * math.pi))
 
 
+def win_probability(rating_a: float, rd_a: float, rating_b: float, rd_b: float) -> float:
+    """P(A beats B) from two ratings, flattened toward 0.5 by their combined uncertainty."""
+    return 1 / (1 + 10 ** (-_g(math.hypot(rd_a, rd_b)) * (rating_a - rating_b) / 400))
+
+
 class GlickoSystem:
     def __init__(self, config: GlickoConfig | None = None) -> None:
         self.config = config or GlickoConfig()
@@ -87,8 +92,8 @@ class GlickoSystem:
 
     def predict(self, fighter_a: int | str, fighter_b: int | str, on: date | None = None) -> float:
         """P(A beats B), flattened toward 0.5 by the combined uncertainty."""
-        rd = math.hypot(self.deviation(fighter_a, on), self.deviation(fighter_b, on))
-        return self._expected(self.rating(fighter_a), self.rating(fighter_b), rd)
+        return win_probability(self.rating(fighter_a), self.deviation(fighter_a, on),
+                               self.rating(fighter_b), self.deviation(fighter_b, on))
 
     # ── updates ──────────────────────────────────────────────────────────────
 
