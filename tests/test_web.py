@@ -216,3 +216,32 @@ def test_a_booked_fighter_is_listed_in_the_division_of_the_next_bout(conn):
     ratings = Ratings(conn)
     assert len(ratings.rankings("Welterweight")) == 2       # the two fighters moving up
     assert len(ratings.rankings("Lightweight")) == 2        # booked, so listed despite the layoff
+
+
+def test_bout_page_shows_what_moved_the_model(client, conn):
+    key = "f4"
+    fight_id = load.resolve(conn, "fight", "src", key)
+    ledger.append(conn, fight_id=fight_id, forecaster="model/logistic-v1", prob_a=0.62,
+                  detail={"factors": {"Ratings": 0.61, "Age": -0.2, "Reach and height": 0.004}},
+                  issued_at=datetime(2026, 12, 6, 7, 0, tzinfo=UTC))
+    conn.commit()
+
+    page = client.get("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie").text
+
+    assert "What moves the model" in page
+    ratings_row, age_row, reach_row = (page.index(name) for name in
+                                       ("<td>Ratings</td>", "<td>Age</td>",
+                                        "<td>Reach and height</td>"))
+    assert ratings_row < age_row < reach_row                 # largest effect first
+    assert 'aria-label="toward Ali Alpha"' in page and 'aria-label="toward Cyríl Charlie"' in page
+    assert 'aria-label="no lean"' in page and "15 pts" in page and "5 pts" in page
+
+
+def test_factor_bars_grow_from_the_centre_toward_the_favoured_side():
+    toward_a = charts.factor_bar(0.4, 0.8, "A", "B")
+    toward_b = charts.factor_bar(-0.8, 0.8, "A", "B")
+    assert 'class="fa" x="25.0%"' in toward_a and 'width="25.0%"' in toward_a
+    assert 'class="fb" x="50%"' in toward_b and 'width="50.0%"' in toward_b
+    assert "<rect" not in charts.factor_bar(0.001, 0.8, "A", "B")
+    assert 'width="50.0%"' in charts.factor_bar(3.0, 0.8, "A & <b>", "B")      # clipped
+    assert "A &amp; &lt;b&gt;" in charts.factor_bar(3.0, 0.8, "A & <b>", "B")
