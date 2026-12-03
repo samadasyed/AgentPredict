@@ -7,6 +7,7 @@ from agentpredict import db, ledger
 from agentpredict.config import Settings
 from agentpredict.ingest import load
 from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord
+from agentpredict.ratings import store
 from agentpredict.web import charts, fmt
 from agentpredict.web.app import create_app
 
@@ -50,6 +51,7 @@ def conn(tmp_path):
         conn.execute(
             """INSERT INTO market_snapshots (market_id, observed_at, best_bid, best_ask, volume)
                VALUES (1, '2026-12-06T05:00:00Z', 0.29, 0.31, 25000)""")
+    store.rebuild(conn, as_of=TODAY)
     return conn
 
 
@@ -87,7 +89,7 @@ def test_bout_page_has_one_canonical_address(client):
     page = client.get(url)
     assert page.status_code == 200
     assert f'<link rel="canonical" href="https://example.test{url}">' in page.text
-    assert "Polymarket" in page.text and "Elo rating" in page.text and "title bout" in page.text
+    assert "Polymarket" in page.text and "Rating estimate" in page.text and "title bout" in page.text
     assert "2–0–0" in page.text                                     # Ali's record before this bout
     flipped = client.get("/events/ufc-3-next-card/cyril-charlie-vs-ali-alpha", follow_redirects=False)
     assert (flipped.status_code, flipped.headers["location"]) == (301, url)
@@ -180,3 +182,37 @@ def test_bars_escape_names_and_keep_shares_in_range():
     block = str(charts.prob_block(0.95, "A", "B"))
     assert ">95%<" in block and ">5%<" not in block                 # too narrow to label
     assert str(charts.prob_bar(None, "A", "B")).startswith("<span")
+
+
+def test_ratings_come_from_the_stored_tables(client, conn):
+    from agentpredict.web.ratings import Ratings
+
+    ratings = Ratings(conn)
+    ali, bob, cy, dan = (conn.execute("SELECT fighter_id FROM fighters WHERE slug = ?",
+                                      (slug,)).fetchone()[0]
+                         for slug in ("ali-alpha", "bob-bravo", "cyril-charlie", "dan-delta"))
+    assert ratings.rating(ali) > 1500 > ratings.rating(bob)
+    assert ratings.peak(ali) == ratings.rating(ali)
+    history = ratings.history(ali)
+    assert len(history) == 2
+    first = min(history.values(), key=lambda point: point.fight_id)
+    assert first.pre == 1500 and first.win_prob == pytest.approx(0.5)
+    assert ratings.predict(ali, cy) > 0.5 > ratings.predict(cy, ali)
+    assert ratings.predict(ali, 999_999) > 0.5              # an unrated newcomer starts at 1,500
+    ranked = ratings.rankings("Lightweight")
+    assert [row.fighter_id for row in ranked][0] == ali and len(ranked) == 4
+    assert all(row.booked for row in ranked)
+    assert ratings.rank_of(ali) == (1, "Lightweight") and ratings.rank_of(999_999) is None
+
+
+def test_a_booked_fighter_is_listed_in_the_division_of_the_next_bout(conn):
+    from agentpredict.web.ratings import Ratings
+
+    conn.execute("UPDATE fights SET weight_class = 'Welterweight' "
+                 "WHERE status = 'scheduled' AND fight_id = "
+                 "(SELECT MAX(fight_id) FROM fights WHERE status = 'scheduled')")
+    conn.execute("UPDATE fighter_current_rating SET is_active = 0")
+    conn.commit()
+    ratings = Ratings(conn)
+    assert len(ratings.rankings("Welterweight")) == 2       # the two fighters moving up
+    assert len(ratings.rankings("Lightweight")) == 2        # booked, so listed despite the layoff
