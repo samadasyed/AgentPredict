@@ -37,7 +37,7 @@
   {% endfor %}
   {% if h and not done %}
   <p class="note">{{ h.label }}: {{ bout.a_name if h.prob_a >= 0.5 else bout.b_name }} wins {{ (h.prob_a if h.prob_a >= 0.5 else 1 - h.prob_a)|gloss }}.
-  {% if h.key.startswith('rating/') %}This is the results-only Elo baseline, which is less accurate than the market; the model’s forecast replaces it once frozen. {% endif %}<a href="/methodology">Method</a></p>
+  {% if h.key.startswith('rating/') %}This comes from the two ratings alone, which is less accurate than the market; the model’s forecast replaces it once frozen. {% endif %}<a href="/methodology">Method</a></p>
   {% endif %}
 </section>
 {% endif %}
@@ -53,7 +53,7 @@
       <tr><td class="r">{{ a.fighter.height_in|height }}</td><th class="c">Height</th><td>{{ b.fighter.height_in|height }}</td></tr>
       <tr><td class="r">{{ a.fighter.reach_in|inches }}</td><th class="c">Reach</th><td>{{ b.fighter.reach_in|inches }}</td></tr>
       <tr><td class="r">{{ a.fighter.stance or '–' }}</td><th class="c">Stance</th><td>{{ b.fighter.stance or '–' }}</td></tr>
-      <tr><td class="r">{{ a.rating|rating }}{% if a.rank %} <span class="dim">#{{ a.rank[0] }} {{ a.rank[1] }}</span>{% endif %}</td><th class="c">Elo rating{{ ' before' if done else '' }}</th><td>{{ b.rating|rating }}{% if b.rank %} <span class="dim">#{{ b.rank[0] }} {{ b.rank[1] }}</span>{% endif %}</td></tr>
+      <tr><td class="r">{{ a.rating|rating }}{% if a.rank %} <span class="dim">#{{ a.rank[0] }} {{ a.rank[1] }}</span>{% endif %}</td><th class="c">Rating{{ ' before' if done else '' }}</th><td>{{ b.rating|rating }}{% if b.rank %} <span class="dim">#{{ b.rank[0] }} {{ b.rank[1] }}</span>{% endif %}</td></tr>
       {% set sa = a.stats %}{% set sb = b.stats %}
       {% if sa or sb %}
       <tr class="group"><td class="r dim">{{ sa.fights if sa else 0 }} bouts</td><th class="c">Career statistics from</th><td class="dim">{{ sb.fights if sb else 0 }} bouts</td></tr>
