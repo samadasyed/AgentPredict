@@ -10,6 +10,8 @@ from agentpredict.forecasting import LOCK_TIME
 from agentpredict.ingest.identity import name_key
 from agentpredict.markets import archive
 
+from .ratings import FALLBACK_KEY
+
 __all__ = ["BoutLine", "ForecastLine", "Record"]
 
 
@@ -32,7 +34,7 @@ JOIN fighters b ON b.fighter_id = f.fighter_b_id
 class ForecastLine:
     """One forecaster's probability for fighter A of a bout."""
 
-    key: str                 # 'model/…' | 'market/polymarket' | 'rating/elo'
+    key: str                 # 'model/…' | 'market/polymarket' | 'rating/glicko'
     label: str
     prob_a: float | None
     as_of: str | None        # ISO time the number was issued or observed
@@ -89,7 +91,7 @@ class Record:
 
 # ── forecasts ────────────────────────────────────────────────────────────────
 
-_FORECASTER_LABELS = {"market/polymarket": "Polymarket", "rating/elo": "Elo rating"}
+_FORECASTER_LABELS = {"market/polymarket": "Polymarket", FALLBACK_KEY: "Rating estimate"}
 
 
 def _label(forecaster: str) -> str:
@@ -99,7 +101,7 @@ def _label(forecaster: str) -> str:
     return f"Model {name}" if kind == "model" else forecaster
 
 
-def forecast_lines(conn: sqlite3.Connection, book, row: sqlite3.Row) -> tuple[ForecastLine, ...]:
+def forecast_lines(conn: sqlite3.Connection, ratings, row: sqlite3.Row) -> tuple[ForecastLine, ...]:
     """Every probability we can show for a bout, most authoritative first."""
     lines: list[ForecastLine] = []
     lock = row["event_date"] + LOCK_TIME
@@ -128,17 +130,17 @@ def forecast_lines(conn: sqlite3.Connection, book, row: sqlite3.Row) -> tuple[Fo
                 link=f"https://polymarket.com/event/{view.venue_slug}" if view.venue_slug else None))
 
     if not any(line.key.startswith("model/") for line in lines) and row["status"] == "scheduled":
-        lines.append(ForecastLine("rating/elo", "Elo rating",
-                                  book.predict(row["a_id"], row["b_id"]), None, frozen=False,
-                                  note="results-only baseline"))
+        lines.append(ForecastLine(FALLBACK_KEY, "Rating estimate",
+                                  ratings.predict(row["a_id"], row["b_id"]), None, frozen=False,
+                                  note="from ratings alone"))
     order = {"model": 0, "rating": 1, "market": 2}
     lines.sort(key=lambda line: order.get(line.key.split("/")[0], 3))
     return tuple(lines)
 
 
-def _bouts(conn, book, where: str, params: tuple, order: str) -> list[BoutLine]:
+def _bouts(conn, ratings, where: str, params: tuple, order: str) -> list[BoutLine]:
     rows = conn.execute(f"{_BOUT_SQL} WHERE {where} ORDER BY {order}", params).fetchall()
-    return [BoutLine(row, forecast_lines(conn, book, row)) for row in rows]
+    return [BoutLine(row, forecast_lines(conn, ratings, row)) for row in rows]
 
 
 # ── events ───────────────────────────────────────────────────────────────────
@@ -188,19 +190,19 @@ def event_by_slug(conn: sqlite3.Connection, slug: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM events WHERE slug = ?", (slug,)).fetchone()
 
 
-def event_bouts(conn, book, event_id: int) -> list[BoutLine]:
-    return _bouts(conn, book, "f.event_id = ? AND f.status <> 'cancelled'", (event_id,),
+def event_bouts(conn, ratings, event_id: int) -> list[BoutLine]:
+    return _bouts(conn, ratings, "f.event_id = ? AND f.status <> 'cancelled'", (event_id,),
                   "f.card_position IS NULL, f.card_position, f.fight_id")
 
 
-def cancelled_bouts(conn, book, event_id: int) -> list[BoutLine]:
-    return _bouts(conn, book, "f.event_id = ? AND f.status = 'cancelled'", (event_id,),
+def cancelled_bouts(conn, ratings, event_id: int) -> list[BoutLine]:
+    return _bouts(conn, ratings, "f.event_id = ? AND f.status = 'cancelled'", (event_id,),
                   "f.fight_id")
 
 
-def bout_by_slugs(conn, book, event_slug: str, pair: str) -> tuple[BoutLine | None, bool]:
+def bout_by_slugs(conn, ratings, event_slug: str, pair: str) -> tuple[BoutLine | None, bool]:
     """Find a bout by '<a>-vs-<b>'; the flag says the URL had the fighters reversed."""
-    for bout in _bouts(conn, book, "e.slug = ?", (event_slug,), "f.status = 'cancelled', f.fight_id"):
+    for bout in _bouts(conn, ratings, "e.slug = ?", (event_slug,), "f.status = 'cancelled', f.fight_id"):
         if pair == f"{bout.a_slug}-vs-{bout.b_slug}":
             return bout, False
         if pair == f"{bout.b_slug}-vs-{bout.a_slug}":
@@ -208,9 +210,9 @@ def bout_by_slugs(conn, book, event_slug: str, pair: str) -> tuple[BoutLine | No
     return None, False
 
 
-def previous_meetings(conn, book, bout: BoutLine) -> list[BoutLine]:
+def previous_meetings(conn, ratings, bout: BoutLine) -> list[BoutLine]:
     return _bouts(
-        conn, book,
+        conn, ratings,
         "f.status = 'completed' AND f.fight_id <> ? AND "
         "((f.fighter_a_id = ? AND f.fighter_b_id = ?) OR (f.fighter_a_id = ? AND f.fighter_b_id = ?))",
         (bout.fight_id, bout.a_id, bout.b_id, bout.b_id, bout.a_id), "e.event_date DESC")
@@ -223,8 +225,8 @@ def fighter_by_slug(conn: sqlite3.Connection, slug: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM fighters WHERE slug = ?", (slug,)).fetchone()
 
 
-def fighter_bouts(conn, book, fighter_id: int, *, limit: int | None = None) -> list[BoutLine]:
-    bouts = _bouts(conn, book,
+def fighter_bouts(conn, ratings, fighter_id: int, *, limit: int | None = None) -> list[BoutLine]:
+    bouts = _bouts(conn, ratings,
                    "(f.fighter_a_id = ? OR f.fighter_b_id = ?) AND f.status <> 'cancelled'",
                    (fighter_id, fighter_id), "e.event_date DESC, f.fight_id DESC")
     return bouts[:limit] if limit else bouts

@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import threading
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -25,7 +24,7 @@ from agentpredict.config import Settings, load_settings
 from agentpredict.evaluation import metrics
 
 from . import charts, fmt, queries
-from .ratingbook import RatingBook
+from .ratings import Ratings
 
 HERE = Path(__file__).parent
 SITE_NAME = "AgentPredict MMA"
@@ -51,15 +50,12 @@ def _asset_version() -> str:
 
 
 class Site:
-    """Shared, read-only state: settings, templates, and the cached rating book."""
+    """Shared, read-only state: settings and templates."""
 
     def __init__(self, settings: Settings, base_url: str, today=None) -> None:
         self.settings = settings
         self.base_url = base_url.rstrip("/")
         self._today = today
-        self._book: RatingBook | None = None
-        self._book_stamp: tuple | None = None
-        self._lock = threading.Lock()
         self.env = Environment(loader=FileSystemLoader(HERE / "templates"),
                                autoescape=select_autoescape(["html", "xml"]),
                                trim_blocks=True, lstrip_blocks=True)
@@ -78,16 +74,6 @@ class Site:
             yield conn
         finally:
             conn.close()
-
-    def book(self, conn) -> RatingBook:
-        """The rating book, rebuilt only when the database file has changed."""
-        path = self.settings.db_path
-        wal = Path(f"{path}-wal")
-        stamp = (os.stat(path).st_mtime_ns, wal.stat().st_mtime_ns if wal.exists() else 0)
-        with self._lock:
-            if self._book is None or stamp != self._book_stamp:
-                self._book, self._book_stamp = RatingBook(conn), stamp
-            return self._book
 
     def render(self, template: str, *, status: int = 200, max_age: int = 60, **context) -> HTMLResponse:
         html = self.env.get_template(template).render(today=self.today(), **context)
@@ -123,12 +109,12 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     @app.get("/", response_class=HTMLResponse)
     def home():
         with site.connect() as conn:
-            book = site.book(conn)
+            ratings = Ratings(conn)
             today = site.today()
             event = queries.next_event(conn, today)
-            card = queries.event_bouts(conn, book, event["event_id"]) if event else []
+            card = queries.event_bouts(conn, ratings, event["event_id"]) if event else []
             recent = queries.past_events(conn, limit=1)
-            results = queries.event_bouts(conn, book, recent[0]["event_id"]) if recent else []
+            results = queries.event_bouts(conn, ratings, recent[0]["event_id"]) if recent else []
             return site.render(
                 "home.html", event=event, card=card, last_event=recent[0] if recent else None,
                 results=results, upcoming=queries.upcoming_events(conn, today),
@@ -151,34 +137,34 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             row = queries.event_by_slug(conn, slug)
             if row is None:
                 return not_found(request, "event")
-            book = site.book(conn)
-            card = queries.event_bouts(conn, book, row["event_id"])
+            ratings = Ratings(conn)
+            card = queries.event_bouts(conn, ratings, row["event_id"])
             return site.render("event.html", event=row, card=card,
-                               cancelled=queries.cancelled_bouts(conn, book, row["event_id"]),
+                               cancelled=queries.cancelled_bouts(conn, ratings, row["event_id"]),
                                jsonld=_event_jsonld(site, row, card))
 
     @app.get("/events/{slug}/{pair}", response_class=HTMLResponse)
     def bout(request: Request, slug: str, pair: str):
         with site.connect() as conn:
-            book = site.book(conn)
-            line, reversed_ = queries.bout_by_slugs(conn, book, slug, pair)
+            ratings = Ratings(conn)
+            line, reversed_ = queries.bout_by_slugs(conn, ratings, slug, pair)
             if line is None:
                 return not_found(request, "bout")
             if reversed_:
                 return RedirectResponse(line.url, status_code=301)
-            today = site.today()
             fighters = queries.fighters_by_ids(conn, [line.a_id, line.b_id])
             corners = []
             for fighter_id in (line.a_id, line.b_id):
-                history = queries.fighter_bouts(conn, book, fighter_id)
+                history = queries.fighter_bouts(conn, ratings, fighter_id)
                 before = [b for b in history if b.status == "completed"
                           and b.event_date < line.event_date]
-                point = book.by_fight.get(line.fight_id, {}).get(fighter_id)
+                before_bout = ratings.before(line.fight_id, fighter_id)
                 corners.append({
                     "fighter": fighters[fighter_id], "record": queries.record_of(before, fighter_id),
                     "recent": before[:5], "stats": queries.career_stats(conn, fighter_id),
-                    "rating": point.pre if point else book.rating(fighter_id),
-                    "rank": book.rank_of(fighter_id, on=today) if line.status == "scheduled" else None,
+                    "rating": before_bout if before_bout is not None
+                    else ratings.rating(fighter_id),
+                    "rank": ratings.rank_of(fighter_id) if line.status == "scheduled" else None,
                 })
             snapshot = conn.execute(
                 """SELECT s.*, m.outcome0_is_a, m.venue_slug FROM markets m
@@ -186,7 +172,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                    WHERE m.fight_id = ? ORDER BY s.observed_at DESC LIMIT 1""",
                 (line.fight_id,)).fetchone()
             return site.render("bout.html", bout=line, corners=corners, snapshot=snapshot,
-                               meetings=queries.previous_meetings(conn, book, line),
+                               meetings=queries.previous_meetings(conn, ratings, line),
                                ledger=[f for f in line.forecasts if f.frozen])
 
     # ── fighters ────────────────────────────────────────────────────────────
@@ -197,11 +183,11 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             row = queries.fighter_by_slug(conn, slug)
             if row is None:
                 return not_found(request, "fighter")
-            book = site.book(conn)
+            ratings = Ratings(conn)
             fighter_id = row["fighter_id"]
-            bouts = queries.fighter_bouts(conn, book, fighter_id)
+            bouts = queries.fighter_bouts(conn, ratings, fighter_id)
             done = [b for b in bouts if b.status == "completed"]
-            points = {p.fight_id: p for p in book.history.get(fighter_id, [])}
+            points = ratings.history(fighter_id)
             marks = []
             for b in reversed(done):
                 if b.fight_id not in points:
@@ -215,8 +201,8 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             return site.render(
                 "fighter.html", fighter=row, bouts=bouts, record=queries.record_of(done, fighter_id),
                 stats=queries.career_stats(conn, fighter_id), points=points,
-                rating=book.rating(fighter_id), peak=book.peak(fighter_id),
-                rank=book.rank_of(fighter_id, on=today),
+                current=ratings.current(fighter_id), peak=ratings.peak(fighter_id),
+                rank=ratings.rank_of(fighter_id),
                 chart=charts.rating_chart(marks, start=1500.0, today=today),
                 noindex=len(done) < 2, jsonld=_person_jsonld(site, row))
 
@@ -229,8 +215,8 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
         if division is None:
             return not_found(request, "division")
         with site.connect() as conn:
-            book = site.book(conn)
-            rows = book.rankings(division, on=site.today())[:50]
+            ratings = Ratings(conn)
+            rows = ratings.rankings(division)[:50]
             fighters = queries.fighters_by_ids(conn, [r.fighter_id for r in rows])
             return site.render("rankings.html", division=division, rows=rows, fighters=fighters,
                                canonical=f"/rankings/{division_slug}")
