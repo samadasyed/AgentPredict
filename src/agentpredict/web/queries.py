@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
@@ -136,6 +138,37 @@ def forecast_lines(conn: sqlite3.Connection, ratings, row: sqlite3.Row) -> tuple
     order = {"model": 0, "rating": 1, "market": 2}
     lines.sort(key=lambda line: order.get(line.key.split("/")[0], 3))
     return tuple(lines)
+
+
+@dataclass(frozen=True)
+class FactorLine:
+    """One group of the model's inputs and which way it pushed the forecast."""
+
+    name: str
+    log_odds: float          # signed from fighter A's side
+    favours: str             # 'a' | 'b' | 'neither'
+    points: float            # what it is worth alone from an even fight, in percentage points
+
+
+def model_factors(conn: sqlite3.Connection, row: sqlite3.Row) -> list[FactorLine]:
+    """Factor groups stored with the model's latest ledger entry before the lock."""
+    entry = conn.execute(
+        """SELECT detail_json FROM forecasts
+           WHERE fight_id = ? AND forecaster LIKE 'model/%' AND issued_at < ?
+           ORDER BY issued_at DESC, forecast_id DESC LIMIT 1""",
+        (row["fight_id"], row["event_date"] + LOCK_TIME)).fetchone()
+    if entry is None:
+        return []
+    factors = json.loads(entry["detail_json"]).get("factors") or {}
+    lines = []
+    for name, value in factors.items():
+        if not isinstance(value, int | float):
+            continue
+        points = (1 / (1 + math.exp(-abs(value))) - 0.5) * 100
+        favours = "neither" if points < 0.5 else ("a" if value > 0 else "b")
+        lines.append(FactorLine(name, float(value), favours, points))
+    lines.sort(key=lambda line: -abs(line.log_odds))
+    return lines
 
 
 def _bouts(conn, ratings, where: str, params: tuple, order: str) -> list[BoutLine]:
