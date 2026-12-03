@@ -53,7 +53,7 @@
       <tr><td>{{ f.name }}</td>
         <td class="bar">{{ factor_bar(f.log_odds, scale, bout.a_name, bout.b_name) }}</td>
         <td class="hide-s">{% if f.favours == 'a' %}{{ bout.a_name }}{% elif f.favours == 'b' %}{{ bout.b_name }}{% else %}<span class="dim">neither</span>{% endif %}</td>
-        <td class="num">{% if f.favours == 'neither' %}<span class="dim">–</span>{% else %}{{ '%.0f pts'|format(f.points) }}{% endif %}</td></tr>
+        <td class="num">{% if f.favours == 'neither' %}<span class="dim">–</span>{% else %}{{ '%.0f'|format(f.points) }} pt{{ '' if f.points|round == 1 else 's' }}{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   <p class="note">Each row is a group of the model’s inputs, compared between the two fighters as of the day the forecast was issued. “Worth alone” is how far that group would move an even fight by itself; the groups pull against each other, so the figures do not add up to the forecast. <a href="/methodology#model">How the model works</a></p>
