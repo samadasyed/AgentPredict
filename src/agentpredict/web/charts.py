@@ -20,7 +20,8 @@ from markupsafe import Markup, escape
 
 from .fmt import pct
 
-__all__ = ["prob_bar", "prob_block", "rating_chart", "calibration_chart", "RatingMark"]
+__all__ = ["prob_bar", "prob_block", "factor_bar", "rating_chart", "calibration_chart",
+           "RatingMark"]
 
 
 def _share(prob_a: float) -> float:
@@ -56,6 +57,26 @@ def prob_block(prob_a: float | None, name_a: str, name_b: str, *, muted: bool = 
     if a <= 86:
         parts.append(f'<text x="100%" dx="-11" y="20" text-anchor="end">{pct(1 - prob_a)}</text>')
     parts.append("</svg>")
+    return Markup("".join(parts))
+
+
+def factor_bar(log_odds: float, scale: float, name_a: str, name_b: str) -> Markup:
+    """A bar growing from the centre line toward the fighter a factor favours.
+
+    Fighter A is on the left everywhere on the site, so a push toward A grows
+    left. ``scale`` is the log-odds that fills half the width; every bar on a
+    page shares it, so lengths compare across rows.
+    """
+    half = round(min(1.0, abs(log_odds) / scale) * 50, 1) if scale > 0 else 0.0
+    toward = name_a if log_odds > 0 else name_b
+    label = f"toward {toward}" if half >= 0.5 else "no lean"
+    parts = [f'<svg class="fbar" role="img" width="100%" height="14" aria-label="{escape(label)}">'
+             f'<title>{escape(label)}</title>']
+    if half >= 0.5:
+        x = 50 - half if log_odds > 0 else 50
+        parts.append(f'<rect class="{"fa" if log_odds > 0 else "fb"}" x="{round(x, 1)}%" y="2" '
+                     f'width="{half}%" height="10" rx="3"/>')
+    parts.append('<line class="axis" x1="50%" x2="50%" y1="0" y2="14"/></svg>')
     return Markup("".join(parts))
 
 
