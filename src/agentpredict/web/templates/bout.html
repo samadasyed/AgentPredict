@@ -42,6 +42,24 @@
 </section>
 {% endif %}
 
+{% if factors %}
+{% set scale = [0.8, factors[0].log_odds|abs]|max %}
+<section class="factors" aria-labelledby="why">
+  <h2 id="why">What moves the model</h2>
+  {{ ui.legend(bout.a_name, bout.b_name) }}
+  <div class="table-scroll"><table class="factor-table">
+    <thead><tr><th>Group of inputs</th><th class="bar"><span class="sr">Direction and size</span></th><th class="hide-s">Leans toward</th><th class="num" title="What this group would be worth on its own, starting from an even fight">Worth alone</th></tr></thead>
+    <tbody>{% for f in factors %}
+      <tr><td>{{ f.name }}</td>
+        <td class="bar">{{ factor_bar(f.log_odds, scale, bout.a_name, bout.b_name) }}</td>
+        <td class="hide-s">{% if f.favours == 'a' %}{{ bout.a_name }}{% elif f.favours == 'b' %}{{ bout.b_name }}{% else %}<span class="dim">neither</span>{% endif %}</td>
+        <td class="num">{% if f.favours == 'neither' %}<span class="dim">–</span>{% else %}{{ '%.0f pts'|format(f.points) }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="note">Each row is a group of the model’s inputs, compared between the two fighters as of the day the forecast was issued. “Worth alone” is how far that group would move an even fight by itself; the groups pull against each other, so the figures do not add up to the forecast. <a href="/methodology#model">How the model works</a></p>
+</section>
+{% endif %}
+
 <section aria-labelledby="tape">
   <h2 id="tape">Tale of the tape</h2>
   <div class="table-scroll">

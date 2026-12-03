@@ -133,7 +133,13 @@ tbody tr:hover .pbar rect { stroke: var(--wash); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .sw.fa { background: var(--fa); } .sw.fb { background: var(--fb); }
-.forecasts { max-width: 720px; }
+.forecasts, .factors { max-width: 720px; }
+.factors .legend { font-weight: 600; color: var(--ink); font-size: 14px; }
+.fbar { display: block; }
+.fbar .axis { stroke: var(--rule-2); stroke-width: 1; }
+table.factor-table td.bar, table.factor-table th.bar { width: 46%; min-width: 120px; padding-left: 0; padding-right: 0; }
+table.factor-table td.num { white-space: nowrap; }
+table.factor-table td { vertical-align: middle; }
 .forecasts .legend { font-weight: 600; color: var(--ink); font-size: 14px; }
 .fc-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: center; margin: 6px 0; }
 .fc-label { display: flex; flex-direction: column; line-height: 1.25; font-size: 14px; }

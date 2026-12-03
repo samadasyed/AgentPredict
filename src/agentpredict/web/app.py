@@ -62,7 +62,7 @@ class Site:
         self.env.filters.update(fmt.FILTERS)
         self.env.globals.update(
             site_name=SITE_NAME, divisions=DIVISIONS, prob_bar=charts.prob_bar,
-            prob_block=charts.prob_block, asset_version=_asset_version(), base_url=self.base_url)
+            prob_block=charts.prob_block, factor_bar=charts.factor_bar, asset_version=_asset_version(), base_url=self.base_url)
 
     def today(self) -> date:
         return self._today() if self._today else date.today()
@@ -173,6 +173,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                 (line.fight_id,)).fetchone()
             return site.render("bout.html", bout=line, corners=corners, snapshot=snapshot,
                                meetings=queries.previous_meetings(conn, ratings, line),
+                               factors=queries.model_factors(conn, line.row),
                                ledger=[f for f in line.forecasts if f.frozen])
 
     # ── fighters ────────────────────────────────────────────────────────────
