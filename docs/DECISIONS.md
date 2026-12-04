@@ -175,3 +175,61 @@ Rejected: frontier-model features on the free site (unbounded cost — the
 legacy system's AI panel died when its prepaid credits ran out and nobody
 noticed); paywalling forecasts (removes the public record the product is
 built on).
+
+## D-012 — Written content: templates for numbers, a local model for prose, nothing unchecked
+
+**Status:** accepted; pipeline not built
+
+Measured in `research/local-inference.md`. Every sentence that states a
+number a reader could check (records, statistics, probabilities, the
+model-versus-market line) comes from a deterministic template. Prose around
+those numbers (scouting reports, "paths to victory") may be generated on this
+server by `gemma4:26b-a4b-it-qat` through Ollama, one request at a time, and
+is published only after an automatic check: every number in the text must
+exist in the input, no field names, length in range. A failure is retried
+twice with a new seed and then replaced by the template version. Generated
+text is labelled as generated from our data, and the model tag, prompt
+version and seed are stored with it.
+
+News extraction into structured facts may use the same local model with a
+JSON schema, but its output is a *candidate*: nothing extracted by a model
+changes a forecast without a second look.
+
+No interactive question-answering is served to the public from this
+hardware (11–33 s per answer, one request at a time).
+
+Rejected: a small local model for speed (both Qwen3.5 sizes averaged about
+one factual error per output); letting the model do arithmetic (every wrong
+number the chosen model produced was a subtraction or a count; inputs must
+arrive with differences precomputed); a hosted model for routine content
+(about the same cost as the electricity at this volume, but it adds an
+account and a balance that can lapse, which is how the legacy AI panel died).
+A hosted model remains an option under D-011 where someone pays for it.
+
+Open: the Ollama service and its model store belong to another project on
+this server. Depending on it needs the owner's say-so; the alternative is a
+separate user-level instance with its own model directory.
+
+## D-013 — One hourly refresh pass under a user timer; the model is not refitted automatically
+
+**Status:** accepted; running on the development database
+
+`ops/refresh.sh` runs hourly and once more ten minutes before the daily lock
+(D-010): verify the ledger and every published head, sync schedule and
+prices, rebuild ratings, issue forecasts, append a checkpoint line, and take
+one verified snapshot per day (`ops/README.md`). It is a systemd user timer,
+needs no root, serves nothing, and is removed with one script.
+
+The pass refuses to write to a ledger that fails its check. It does not
+commit or push: publishing a checkpoint stays a deliberate act.
+
+The production model's coefficients are fixed between releases. Features
+move as results arrive, but refitting changes every open forecast at once
+for reasons unrelated to the bouts, and makes the live record harder to
+attribute. A refit is a new artifact with its own digest in every ledger
+entry, done by hand, and recorded in `EXPERIMENTS.md`.
+
+Rejected: cron (no per-run logs or overlap protection without more
+scripting); a long-running scheduler process (one more thing to keep
+alive); a container for the jobs (the platform has no service to isolate
+yet); refitting after every card.
