@@ -245,3 +245,30 @@ def test_factor_bars_grow_from_the_centre_toward_the_favoured_side():
     assert "<rect" not in charts.factor_bar(0.001, 0.8, "A", "B")
     assert 'width="50.0%"' in charts.factor_bar(3.0, 0.8, "A & <b>", "B")      # clipped
     assert "A &amp; &lt;b&gt;" in charts.factor_bar(3.0, 0.8, "A & <b>", "B")
+
+
+def test_methodology_reports_the_backtest_including_the_loss_to_the_market(client, conn):
+    assert "How it has done in testing" not in client.get("/methodology").text   # nothing stored
+
+    fights = [row[0] for row in conn.execute(
+        "SELECT fight_id FROM fights WHERE status = 'completed' ORDER BY fight_id")]
+    conn.execute("UPDATE events SET event_date = '2024-06-01' WHERE slug = 'ufc-1-old-card'")
+    conn.execute("UPDATE events SET event_date = '2025-09-01' WHERE slug = 'ufc-2-middle-card'")
+    for fight_id in fights:
+        for model, prob in (("model/logistic-v1", 0.7), ("model/glicko", 0.55),
+                            ("market/close", 0.8)):
+            conn.execute("INSERT INTO backtest_forecasts (fight_id, model, prob_a) "
+                         "VALUES (?, ?, ?)", (fight_id, model, prob))
+    conn.commit()
+
+    from agentpredict.web import queries
+    development, blind = queries.backtest_record(conn)
+    assert (development.title, blind.title) == ("Development", "Blind test")
+    assert [row.n for row in development.all_bouts] == [2, 2]       # f1 (a won), f2 (b won)
+    assert development.all_bouts[0].accuracy == 0.5
+    assert [row.label for row in blind.priced] == ["Closing betting line", "Model"]
+    assert blind.priced[0].log_loss < blind.priced[1].log_loss      # f3: a won, market at 0.8
+
+    page = client.get("/methodology").text
+    assert "The model does not beat the betting market" in page
+    assert page.count('class="chart calibration"') == 2 and "Blind test" in page
