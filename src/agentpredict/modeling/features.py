@@ -566,9 +566,9 @@ def _view(mine: np.ndarray, theirs: np.ndarray, minutes: float) -> np.ndarray:
 
 # Weights of the in-fight dominance score, from a logistic regression of the
 # winner on these six in-fight differentials over the 1,228 decisive bouts
-# with statistics before 2010 (both orientations; research/modeling/
-# fit_performance_score.py). They are frozen constants: every bout we score
-# is from 2012 or later, so the weights never saw a scored bout.
+# with statistics before 2010 (both orientations). They are frozen constants:
+# every bout we score is from 2012 or later, so the weights never saw a
+# scored bout.
 _PERFORMANCE_WEIGHTS = np.array([3.4, 1.3, 1.2, 0.3, 0.6, 2.6])
 
 
