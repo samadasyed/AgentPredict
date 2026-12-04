@@ -53,6 +53,10 @@ approval-gated. Other projects on this server (`~/AutoGetCracked*`,
   `requests.get` loops against source sites.
 - **Evidence over intuition**: modeling claims need a chronological backtest
   recorded in `docs/EXPERIMENTS.md`; keep unfavourable results.
+- **The ledger is permanent**: `forecasts` rows are never edited or deleted,
+  and the database holding them is never rebuilt from scratch. A refresh
+  timer appends to it hourly; if `ledger/checkpoints.jsonl` is modified,
+  commit it.
 - **No leakage**: any feature for a fight may use only information available
   before that fight's date. Scraped "career averages" are as-of-today and must
   never be used as historical features — recompute from per-fight stats.
@@ -64,6 +68,8 @@ uv sync --extra model --extra web      # install (host python 3.14, uv-managed v
 uv run pytest -q                       # v2 test suite
 uv run ruff check src tests            # lint
 uv run ruff format src tests           # format
+uv run ap --help                       # v2 operations: sync, rate, forecast, verify-ledger, backup, serve
+ops/refresh.sh                         # one full unattended pass (also runs hourly; see ops/README.md)
 make test-py                           # legacy v1 Python suites (needs .venv-test; see handoff/RUNBOOK.md)
 .venv-test/bin/python scripts/shoot.py <url> <out.png> <wait_s> [--mobile] [--full]   # screenshots (host chromium-browser)
 ```
