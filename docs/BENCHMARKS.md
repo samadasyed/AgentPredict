@@ -68,9 +68,51 @@ way, the blend is −0.0021 (−0.0039 to −0.0003) in development and −0.006
 - It is not redundant with the market: a blend is slightly but measurably
   better than the market alone in both windows.
 - Blind-window scores are *lower* than development scores for every
-  forecaster including the market. 2025–26 was an easier period; it is not
-  evidence that the model improved. Only paired comparisons on the same
-  bouts mean anything across periods.
+  forecaster including the market. That is not evidence that the model
+  improved. Only paired comparisons on the same bouts mean anything across
+  periods.
+- **The blind window is uneven, and the market comparison covers only its
+  first 15 months.** The odds file ends 2026-03-28. On the 628 blind bouts
+  up to that date the model scores 0.6110 / 66.6%; on the 398 after it,
+  0.6489 / 62.9%, which is development level. By half-year the model's log
+  loss runs 0.608, 0.618, 0.628, 0.649. So "an easier period" describes
+  2025, not the back third of the window, and nothing is known about the
+  model-to-market gap after March 2026 until the live ledger measures it.
+
+### Independent audit of the backtest
+
+A second reviewer, working from the code and a copy of the database without
+the author's notes, checked the pipeline for leakage:
+
+- The headline blind numbers reproduce from `backtest_forecasts` and fight
+  results alone, and the model-to-market gap is on identical bouts.
+- For 20 random bouts (8 blind), all 29 features for both fighters were
+  recomputed by hand from rows dated before the bout: they match the
+  pipeline to 15 significant figures.
+- Fighter order carries no signal into the model: fighter A won every
+  decisive bout in the 1994–2009 data and 54–63% a year since, but randomly
+  swapping A and B in the raw bouts and rebuilding changes forecasts by less
+  than 1e-15.
+- Every stored forecast has `trained_through` before its event date, and
+  re-running the walk-forward reproduces the stored rows exactly.
+- All 6,922 odds rows join on the same date and the right orientation.
+
+Caveats it raised, besides the uneven window above:
+
+- Development numbers are tuned in-sample (features, ridge strength, rating
+  constants, half-life); the variants tried differ by 0.003 or less, so the
+  optimism is probably of that order. Blind numbers are not affected.
+- E-001 swept Elo settings on bouts through 2026, before the blind window
+  was defined. Using untuned Elo instead moves the production model's blind
+  log loss from 0.6257 to 0.6249; the Elo baseline row itself would be
+  0.6840 instead of 0.6724.
+- 57 bouts later overturned to no contests (none in the blind window) are
+  treated as no contests from fight night, which uses hindsight.
+- `model/gbm` and `model/stack` may be reading whether a fighter's reach is
+  missing *today*, which is related to outcomes in old data. The production
+  logistic model cannot see missingness. Not ablated.
+- Not checked: the raw data against official sources, and whether the
+  Kaggle prices are true closing lines.
 
 ### Calibration of the production model
 
