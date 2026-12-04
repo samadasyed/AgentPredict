@@ -74,15 +74,15 @@ page.
 |---|---|---|
 | Paid APIs | **$0** | v2 calls no paid API: no Gemini, no Pinecone, no BallDontLie. Its sources are Wikipedia, Polymarket's free API and files already on disk (`DATA_SOURCES.md`). |
 | Database | $0 | A single SQLite file on the server. |
-| Language models | $0 in fees | Forecasts come from statistical models. Any prose generation is planned to run locally on the server's own hardware (`DECISIONS.md` D-004). |
+| Language models | $0 in fees; about $0.02–0.03 a week of electricity if prose is generated | Forecasts come from statistical models. Prose, when built, runs locally (`DECISIONS.md` D-012). Measured in `research/local-inference.md`: a week of content (30 scouting reports, 15 previews, 60 news extractions) is about one hour of compute. |
 | Hosting | $0 new | The same home server, already owned. |
 | Cloudflare | $0 expected | Same free-plan features as v1; plan not confirmable. |
 | Domain | about $0.90 a month | Unchanged. |
-| Electricity | **Unknown** | v2's draw has not been measured. Model training and any local language-model runs will use more power than v1 does while they run; how much is not in any report. The audit's whole-machine estimate above is the only figure available. |
-| Bandwidth | Not measured | v2's polling schedule is not set yet (its timers are not built). The audit's advice is to poll at Polymarket's 5-minute cache period, not every 5 seconds. |
+| Electricity | Small, partly estimated | The hourly refresh pass uses about 10 CPU-seconds (measured). Local language-model runs draw roughly 100 W above idle while they run; GPU watts are measured, CPU watts estimated because the power counters need root. The audit's whole-machine estimate above still covers the server as a whole. |
+| Bandwidth | Negligible | One pass an hour: Polymarket's events API once, Wikipedia pages at most every six hours (about 30 page reads a day). |
 
-So the honest total is **about $0.90 a month in cash plus an unmeasured share
-of electricity**, the same as today.
+So the honest total is **about $0.90 a month in cash plus a small share of
+electricity**, the same as today.
 
 One non-cash risk carries over. v1 was reachable 78.2% of the time over the
 retained logs. One cause is fixed; the other was a Wi-Fi drop that the
@@ -90,6 +90,22 @@ container networking never recovered from. The audit suggests wired Ethernet
 and a connectivity watchdog at minimum, and static hosting for public pages as
 an option. It prices none of these; whether the server can be wired is a
 question for the owner.
+
+### Local models versus hosted models
+
+From `research/local-inference.md` (list prices read on the day of the
+benchmark; no hosted model was called, so hosted quality is unmeasured):
+
+| Job | Local (`gemma4:26b-a4b-it-qat`) | Cheapest hosted tier | Mid-tier hosted |
+|---|---|---|---|
+| A week of content | $0.015–0.03 of electricity, 1 h | about $0.03 | about $0.50 |
+| One-off backfill of 2,000 fighter profiles | $0.40–0.75, about 27–31 h | $0.34–0.67 with a batch API, under a day | about $7–13 |
+| 1,000 interactive questions | not offered (11–33 s each) | about $0.23 | about $4.60 |
+
+At this volume cost does not separate the options: local wins on having no
+account or balance that can lapse, hosted on speed and probably quality.
+Either way the weekly content bill is cents, so a paid tier (`PRODUCT.md`)
+needs to cover interactive use, not the routine pages.
 
 ## Subscriptions the owner can let lapse once v2 is live
 
