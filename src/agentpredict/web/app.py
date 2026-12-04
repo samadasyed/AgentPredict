@@ -256,7 +256,10 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     @app.get("/methodology", response_class=HTMLResponse)
     def methodology():
         with site.connect() as conn:
-            return site.render("methodology.html", counts=queries.counts(conn), max_age=3600)
+            record = queries.backtest_record(conn)
+            return site.render("methodology.html", counts=queries.counts(conn), max_age=3600,
+                               record=record,
+                               charts=[charts.calibration_chart(w.calibration) for w in record])
 
     @app.get("/about", response_class=HTMLResponse)
     def about():

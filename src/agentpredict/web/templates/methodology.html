@@ -14,8 +14,37 @@
 <p>The database holds {{ '{:,}'.format(counts.fights) }} UFC bouts across {{ '{:,}'.format(counts.events) }} events, from {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}. The schedule, announced bouts, cancellations and results are read from Wikipedia. Round-by-round statistics are the UFC’s published fight statistics, taken from a public community dataset. Where two sources disagree about a result, the disagreement is logged for review instead of being overwritten.</p>
 
 <h2 id="ratings">Ratings</h2>
-<p>Each fighter has an Elo rating built from UFC results alone. Everyone starts at 1,500; after a bout the winner takes points from the loser, more for an upset than for an expected win. The rating knows nothing about how a fight was won, about injuries, or about fights outside the UFC, so a debutant with a long record elsewhere starts at the same 1,500 as anyone else.</p>
-<p>On its own this rating picks the winner a little over 56% of the time in our tests, well short of the market. We show it as a rating and as a baseline, and say so wherever it appears.</p>
+<p>Each fighter has a rating built from UFC results alone. Everyone starts at 1,500; after a bout the winner takes points from the loser, more for an upset than for an expected win, and a split decision counts for less than a finish. Next to the rating is its uncertainty (“±”): it shrinks with every bout and grows again with time away, and a fighter we know little about moves further after each result.</p>
+<p>The rating knows nothing about how a fight went beyond the result, about injuries, or about fights outside the UFC, so a debutant with a long record elsewhere starts at the same 1,500 as anyone else. On its own it picks the winner about 58% of the time in our tests. We show it as a rating; the forecast comes from the model.</p>
+
+<h2 id="model">The model</h2>
+<p>The forecast for a bout is a logistic regression: a weighted sum of differences between the two fighters, turned into a probability. It compares 29 things in six groups: ratings (the one above, plus a second that scores how each bout went, not only who won), age, UFC experience, reach and height, striking, and grappling. Rates such as strikes landed per minute are computed from each fighter’s UFC bouts <em>before</em> the one being forecast, weighted toward recent ones, and pulled toward the division average when a fighter has little cage time.</p>
+<p>The model is symmetric: swapping the two fighters gives exactly one minus the forecast, and it does not know which corner or which side of the bill a fighter is on. It cannot see injuries, camp changes, weight cuts, or anything else that is not in the fight record. Each bout page shows which groups pushed the forecast and in which direction.</p>
+
+{% if record %}
+<h2 id="testing">How it has done in testing</h2>
+<p>Before any forecast was published, the model was tested on past cards in order: for each year, it was fitted on earlier bouts only and then asked about that year’s bouts. The design was settled on the development period. The blind period was scored once, afterwards.</p>
+{% for w in record %}
+<h3>{{ w.title }}: {{ w.first|short_date }} to {{ w.last|short_date }}</h3>
+<div class="table-scroll"><table class="narrow">
+  <thead><tr><th>Forecaster</th><th class="num">Bouts</th><th class="num">Picked the winner</th><th class="num" title="Lower is better; a coin flip scores 0.693">Log loss</th></tr></thead>
+  <tbody>
+    {% for r in w.all_bouts %}<tr><td>{{ r.label }}</td><td class="num">{{ '{:,}'.format(r.n) }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td></tr>{% endfor %}
+    {% if w.priced %}<tr class="group"><td colspan="4" class="dim">Only bouts with a closing betting line</td></tr>
+    {% for r in w.priced %}<tr><td>{{ r.label }}</td><td class="num">{{ '{:,}'.format(r.n) }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td></tr>{% endfor %}{% endif %}
+  </tbody>
+</table></div>
+{% endfor %}
+<p><strong>The model does not beat the betting market.</strong> It is clearly better than a rating alone, and the closing line is clearly better than the model, in both periods. It is weakest on debutants, where it has almost nothing to go on, and it rarely gives anyone more than 85%, so it understates heavy favourites.</p>
+<h3>Does 70% mean 70%?</h3>
+<div class="pair cal">
+{% for w in record %}
+  <figure>{{ charts[loop.index0] }}<figcaption>{{ w.title }}</figcaption></figure>
+{% endfor %}
+</div>
+<p class="note">Each dot is a group of test forecasts: across, the probability the model gave its favourite; up, how often that favourite won. Dots on the diagonal mean the probabilities can be taken at face value. Grey dots are groups of fewer than 20 bouts.</p>
+<p>These are tests on the past. The live record, on forecasts frozen before each card, is on the <a href="/scoreboard">scoreboard</a>, and it is the one that counts.</p>
+{% endif %}
 
 <h2 id="market">Market prices</h2>
 <p>Prices come from Polymarket, a prediction market where a contract on a fighter pays $1 if they win. The midpoint between the best bid and best offer is read as a probability. Early in fight week many books are nearly empty, so a price is treated as the market’s forecast only when the spread is at most 4 points and at least $1,000 has traded; otherwise it is shown greyed with an asterisk.</p>
@@ -27,6 +56,6 @@
 <p>After each card every forecaster, the market included, is scored on the same bouts: accuracy (how often the favoured side won), log loss and the Brier score (both reward being confident when right and punish being confident when wrong). Draws, no contests and cancelled bouts are left out for everyone.</p>
 
 <h2 id="limits">What this is not</h2>
-<p>It is not betting advice and it does not claim to beat the market; published models rarely do. The aim is narrower and checkable: honest probabilities, a permanent record, and a fair comparison.</p>
+<p>It is not betting advice and it does not beat the market; published models rarely do. The aim is narrower and checkable: honest probabilities, a permanent record, and a fair comparison.</p>
 </article>
 {% endblock %}

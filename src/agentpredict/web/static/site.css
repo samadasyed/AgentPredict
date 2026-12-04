@@ -74,6 +74,10 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .result { font-size: 17px; border-left: 3px solid var(--ink); padding: 2px 0 2px 12px; margin: 0 0 8px; }
 .prose { max-width: 68ch; font-size: 16px; line-height: 1.6; }
 .prose h2 { margin-top: 32px; }
+.prose h3 { font-size: 16px; margin: 22px 0 6px; }
+.prose tr.group td { padding-top: 14px; font-size: 13px; border-bottom-color: var(--rule-2); }
+.cal figure { margin: 0 0 6px; }
+.cal figcaption { font-size: 13px; color: var(--ink-2); padding-left: 34px; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 ul.plain li { padding: 7px 0; border-bottom: 1px solid var(--rule); }
 ul.events li { display: flex; flex-direction: column; }
