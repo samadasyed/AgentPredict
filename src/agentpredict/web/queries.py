@@ -409,3 +409,78 @@ def counts(conn: sqlite3.Connection) -> sqlite3.Row:
                   (SELECT MIN(event_date) FROM events) AS first_date,
                   (SELECT MAX(event_date) FROM events WHERE status = 'completed') AS last_date,
                   (SELECT MAX(observed_at) FROM market_snapshots) AS market_as_of""").fetchone()
+
+
+# ── backtest record ──────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class BacktestRow:
+    label: str
+    n: int
+    log_loss: float
+    accuracy: float
+
+
+@dataclass(frozen=True)
+class BacktestWindow:
+    title: str
+    first: date
+    last: date
+    all_bouts: list[BacktestRow]          # every scored bout
+    priced: list[BacktestRow]             # only bouts with a closing price, same set for all
+    calibration: list                     # CalibrationBin, the production model
+
+
+def backtest_record(conn: sqlite3.Connection) -> list[BacktestWindow]:
+    """The walk-forward test of the production model, from ``backtest_forecasts``.
+
+    Every forecast in that table was made by a model fitted only on earlier
+    bouts. The first window is where the model was designed; the second was
+    scored once, after the design was fixed.
+    """
+    from agentpredict.evaluation import metrics
+    from agentpredict.modeling import lineup
+
+    models = {lineup.PRODUCTION_MODEL: "Model", "model/glicko": "Rating alone",
+              lineup.MARKET: "Closing betting line"}
+    rows = conn.execute(
+        f"""SELECT b.model, b.prob_a, b.fight_id, e.event_date, f.outcome
+            FROM backtest_forecasts b
+            JOIN fights f USING (fight_id) JOIN events e USING (event_id)
+            WHERE f.status = 'completed' AND f.outcome IN ('a', 'b')
+              AND b.model IN ({", ".join("?" * len(models))})""", tuple(models)).fetchall()
+    windows = []
+    for title, first, last in (
+            ("Development", lineup.SCORE_FROM, lineup.BLIND_FROM),
+            ("Blind test", lineup.BLIND_FROM, lineup.BLIND_THROUGH)):
+        inside = [r for r in rows
+                  if first.isoformat() <= r["event_date"]
+                  and (r["event_date"] < last.isoformat() if title == "Development"
+                       else r["event_date"] <= last.isoformat())]
+        by_model: dict[str, dict[int, tuple[float, int]]] = {}
+        for r in inside:
+            by_model.setdefault(r["model"], {})[r["fight_id"]] = (
+                r["prob_a"], int(r["outcome"] == "a"))
+        priced_ids = set(by_model.get(lineup.MARKET, {}))
+
+        def score(model: str, only: set[int] | None, by_model=by_model) -> BacktestRow | None:
+            items = [v for k, v in by_model.get(model, {}).items() if only is None or k in only]
+            if not items:
+                return None
+            p, y = [i[0] for i in items], [i[1] for i in items]
+            return BacktestRow(models[model], len(items), metrics.log_loss(y, p),
+                               metrics.accuracy(y, p))
+
+        everything = [score(m, None) for m in (lineup.PRODUCTION_MODEL, "model/glicko")]
+        priced = [score(m, priced_ids) for m in (lineup.MARKET, lineup.PRODUCTION_MODEL)]
+        production = by_model.get(lineup.PRODUCTION_MODEL, {})
+        if not production:
+            continue
+        dates = [r["event_date"] for r in inside]
+        windows.append(BacktestWindow(
+            title, date.fromisoformat(min(dates)), date.fromisoformat(max(dates)),
+            [r for r in everything if r], [r for r in priced if r],
+            metrics.calibration_bins([v[1] for v in production.values()],
+                                     [v[0] for v in production.values()], n_bins=5)))
+    return windows
