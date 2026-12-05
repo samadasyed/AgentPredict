@@ -27,6 +27,7 @@
 <h2>Ledger</h2>
 {% if ledger.entries %}
 <p>{{ ledger.entries }} entries on {{ ledger.bouts }} bouts, {{ ledger.first_at|utc_time }} to {{ ledger.last_at|utc_time }}. Head: <span class="mono">{{ ledger.head }}</span></p>
+<p class="note">Check it yourself: download <a href="/ledger.jsonl">the whole ledger</a> and <a href="/static/verify_ledger.py">a short script</a> that recomputes every hash (<span class="mono">python3 verify_ledger.py ledger.jsonl --expect &lt;a head you saved earlier&gt;</span>). If the head you saved is still in the chain, nothing issued before it has been changed.</p>
 <div class="table-scroll"><table>
   <thead><tr><th>Issued</th><th>Bout</th><th>Forecaster</th><th class="num">Left fighter</th><th class="hide-s">Entry hash</th></tr></thead>
   <tbody>{% for e in entries %}<tr><td class="nowrap dim">{{ e.issued_at|utc_time }}</td><td><a href="/events/{{ e.event_slug }}/{{ e.a_slug }}-vs-{{ e.b_slug }}">{{ e.a_name }} vs. {{ e.b_name }}</a></td><td>{{ e.forecaster }}</td><td class="num">{{ '%.1f%%'|format(e.prob_a * 100) }}</td><td class="mono hide-s">{{ e.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
