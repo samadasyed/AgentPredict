@@ -272,3 +272,39 @@ def test_methodology_reports_the_backtest_including_the_loss_to_the_market(clien
     page = client.get("/methodology").text
     assert "The model does not beat the betting market" in page
     assert page.count('class="chart calibration"') == 2 and "Blind test" in page
+
+
+def test_the_downloaded_ledger_verifies_with_the_public_script(client, conn, tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    import agentpredict.web
+
+    script = Path(agentpredict.web.__file__).parent / "static" / "verify_ledger.py"
+    spec = importlib.util.spec_from_file_location("verify_ledger", script)
+    verifier = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verifier)
+
+    freeze(conn, "f4", "model/logistic-v1", 0.6123456789, 2026, 12, 6, 7)
+    freeze(conn, "f4", "market/polymarket", 0.7, 2026, 12, 6, 8)
+    first, head = (entry.entry_hash for entry in ledger.entries(conn))
+
+    response = client.get("/ledger.jsonl")
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    lines = response.text.splitlines()
+    assert len(lines) == 2 and '"prob_a": "0.612346"' in lines[0]
+    assert '"fighter_a": "Ali Alpha"' in lines[0]
+
+    assert verifier.verify(lines, [first]) == (2, head)
+    with pytest.raises(ValueError, match="content does not match"):
+        verifier.verify([lines[0].replace("0.612346", "0.912346"), lines[1]])
+    with pytest.raises(ValueError, match="does not follow"):
+        verifier.verify([lines[1]])
+    with pytest.raises(ValueError, match="not in this ledger"):
+        verifier.verify(lines, ["f" * 64])
+
+    saved = tmp_path / "ledger.jsonl"
+    saved.write_text(response.text, encoding="utf-8")
+    assert verifier.main([str(saved), "--expect", first]) == 0
+    assert verifier.main([str(saved), "--expect", "0" * 64]) == 1
+    assert "/ledger.jsonl" in client.get("/scoreboard").text
