@@ -275,15 +275,14 @@ def test_methodology_reports_the_backtest_including_the_loss_to_the_market(clien
 
 
 def test_the_downloaded_ledger_verifies_with_the_public_script(client, conn, tmp_path):
-    import importlib.util
+    import runpy
     from pathlib import Path
+    from types import SimpleNamespace
 
     import agentpredict.web
 
     script = Path(agentpredict.web.__file__).parent / "static" / "verify_ledger.py"
-    spec = importlib.util.spec_from_file_location("verify_ledger", script)
-    verifier = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(verifier)
+    verifier = SimpleNamespace(**runpy.run_path(str(script)))      # leaves no bytecode behind
 
     freeze(conn, "f4", "model/logistic-v1", 0.6123456789, 2026, 12, 6, 7)
     freeze(conn, "f4", "market/polymarket", 0.7, 2026, 12, 6, 8)
@@ -308,3 +307,13 @@ def test_the_downloaded_ledger_verifies_with_the_public_script(client, conn, tmp
     assert verifier.main([str(saved), "--expect", first]) == 0
     assert verifier.main([str(saved), "--expect", "0" * 64]) == 1
     assert "/ledger.jsonl" in client.get("/scoreboard").text
+
+
+def test_a_folder_among_the_static_files_does_not_break_the_site(tmp_path, conn, monkeypatch):
+    from agentpredict.web import app as web_app
+
+    static = tmp_path / "web" / "static"
+    (static / "__pycache__").mkdir(parents=True)
+    (static / "site.css").write_text("body{}")
+    monkeypatch.setattr(web_app, "HERE", tmp_path / "web")
+    assert len(web_app._asset_version()) == 10

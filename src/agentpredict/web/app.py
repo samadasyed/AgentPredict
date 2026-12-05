@@ -45,7 +45,8 @@ _SECURITY_HEADERS = {
 def _asset_version() -> str:
     digest = hashlib.sha256()
     for path in sorted((HERE / "static").glob("*")):
-        digest.update(path.read_bytes())
+        if path.is_file():
+            digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
 
