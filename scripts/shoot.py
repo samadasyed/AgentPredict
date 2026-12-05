@@ -7,7 +7,7 @@ before a WebSocket app finishes connecting), this navigates, waits real seconds 
 the live data renders, then captures.
 
   python scripts/shoot.py <url> <out.png> <wait_seconds> [--width N] [--height N]
-                          [--mobile] [--full]
+                          [--mobile] [--full] [--dark]
 
 --mobile emulates a 390x844 phone (DPR 3, touch); --full captures the whole
 scrollable page instead of just the viewport.
@@ -33,6 +33,7 @@ _ap.add_argument("--width", type=int, default=1440)
 _ap.add_argument("--height", type=int, default=1200)
 _ap.add_argument("--mobile", action="store_true", help="emulate a 390x844 touch phone")
 _ap.add_argument("--full", action="store_true", help="capture the full scrollable page")
+_ap.add_argument("--dark", action="store_true", help="emulate prefers-color-scheme: dark")
 _ap.add_argument("--port", type=int, default=9222)
 ARGS = _ap.parse_args()
 
@@ -70,6 +71,9 @@ async def capture(ws_url: str) -> bytes:
         })
         if ARGS.mobile:
             await cmd("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        if ARGS.dark:
+            await cmd("Emulation.setEmulatedMedia", {
+                "features": [{"name": "prefers-color-scheme", "value": "dark"}]})
         await cmd("Page.navigate", {"url": URL})
         await asyncio.sleep(WAIT)  # real time → WS connects + replay renders
         res = await cmd("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": ARGS.full})
