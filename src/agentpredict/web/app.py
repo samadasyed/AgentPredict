@@ -265,6 +265,14 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     def about():
         return site.render("about.html", max_age=3600)
 
+    @app.get("/ledger.jsonl")
+    def ledger_download():
+        with site.connect() as conn:
+            body = "".join(queries.ledger_export(conn))
+        return Response(body, media_type="application/x-ndjson", headers={
+            "Cache-Control": "public, max-age=60",
+            "Content-Disposition": 'attachment; filename="ledger.jsonl"'})
+
     @app.get("/robots.txt", response_class=PlainTextResponse)
     def robots():
         return f"User-agent: *\nAllow: /\nDisallow: /search\n\nSitemap: {site.base_url}/sitemap.xml\n"

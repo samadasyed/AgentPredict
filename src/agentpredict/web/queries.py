@@ -401,6 +401,29 @@ def ledger_entries(conn: sqlite3.Connection, *, limit: int = 200) -> list[sqlite
            ORDER BY fc.forecast_id DESC LIMIT ?""", (limit,)).fetchall()
 
 
+def ledger_export(conn: sqlite3.Connection):
+    """Every ledger entry, oldest first, as JSON lines anyone can re-hash.
+
+    ``prob_a`` is written as the six-decimal string the hash covers; ``bout``
+    is context for readers and is not part of the hash.
+    """
+    rows = conn.execute(
+        """SELECT fc.*, e.slug AS event_slug, e.event_date, a.name AS a_name, b.name AS b_name
+           FROM forecasts fc JOIN fights f USING (fight_id) JOIN events e USING (event_id)
+           JOIN fighters a ON a.fighter_id = f.fighter_a_id
+           JOIN fighters b ON b.fighter_id = f.fighter_b_id
+           ORDER BY fc.forecast_id""")
+    for row in rows:
+        yield json.dumps({
+            "forecast_id": row["forecast_id"], "issued_at": row["issued_at"],
+            "forecaster": row["forecaster"], "fight_id": row["fight_id"],
+            "prob_a": f"{row['prob_a']:.6f}", "detail": json.loads(row["detail_json"]),
+            "prev_hash": row["prev_hash"], "entry_hash": row["entry_hash"],
+            "bout": {"event": row["event_slug"], "event_date": row["event_date"],
+                     "fighter_a": row["a_name"], "fighter_b": row["b_name"]},
+        }, ensure_ascii=False) + "\n"
+
+
 def counts(conn: sqlite3.Connection) -> sqlite3.Row:
     return conn.execute(
         """SELECT (SELECT COUNT(*) FROM fighters) AS fighters,
