@@ -99,7 +99,8 @@ and a benchmark of local language models on this server
 
 ## Known gaps
 
-- Nothing is deployed: production is still the legacy stack.
+- v2 has been the public site since 2026-12-06. The legacy containers are
+  kept (the dashboard stopped, the rest idle) until the owner retires them.
 - Statistics for new bouts depend on one young third-party mirror (D-014).
   Eleven booked debutants still have no height, reach or birth date.
 - No alerting and no off-machine backup. Report cards are built and tested

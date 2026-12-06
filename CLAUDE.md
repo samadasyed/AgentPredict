@@ -8,20 +8,25 @@ documented state against `git status` / `git log` before acting on it.
 
 ## What this repo is
 
-Two systems live side by side until cutover:
+Two systems live side by side. **Since 2026-12-06 the public site is v2**;
+the legacy code is kept for reference and rollback:
 
-| | Legacy v1 (live in production today) | v2 platform (under construction) |
+| | Legacy v1 (replaced; containers kept) | v2 platform (live at agentpredictmma.com) |
 |---|---|---|
 | Code | `agents/ engine/ gateway/ rag/ dashboard/ proto/ scripts/` | `src/agentpredict/`, `tests/`, `research/` |
 | What | Real-time Polymarket-odds dashboard: pollers → gRPC → C++ ring buffer → WebSocket → React SPA, plus Gemini/Pinecone "explain the odds move" | Own MMA database, rating system, backtested prediction engine, server-rendered site |
 | State | No database; nothing persisted | SQLite at `data/agentpredict.sqlite` + raw snapshots in `data/raw/` |
 | Docs | `handoff/`, `agentdocs/`, `humandocs/` (accurate for v1) | `docs/` |
 
-Production = seven rootless-podman containers named `ap-*` plus a Cloudflare
-tunnel. **Never stop, restart, rebuild, or deploy them without the owner's
-explicit approval** — `scripts/deploy.sh` (legacy) and the switch scripts in
-`ops/web/` (v2, see `ops/README.md`) are the only paths to prod and both are
-approval-gated. Other projects on this server (`~/AutoGetCracked*`,
+Production = the container `ap-web` (the v2 site) behind the Cloudflare
+tunnel `ap-tunnel`, reading the database the timers on this host keep
+current. The legacy containers are still there: `ap-dash` stopped, the other
+five running and unused. **Never stop, restart, rebuild, or deploy any `ap-*`
+container without the owner's explicit approval.** A change to the site
+reaches visitors only through `ops/web/build.sh` and then
+`ops/web/release.sh --yes-switch-production` (see `ops/README.md`), which
+needs that approval each time. Do not run the legacy `scripts/deploy.sh`: it
+would start the old dashboard beside the new site. Other projects on this server (`~/AutoGetCracked*`,
 `~/StudyLoop`, `/srv/studyloop`) are out of bounds.
 
 ## Where knowledge lives (`docs/`)
