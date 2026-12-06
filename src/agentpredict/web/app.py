@@ -231,7 +231,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             return not_found(request, "division")
         with site.connect() as conn:
             ratings = Ratings(conn)
-            rows = ratings.rankings(division)[:50]
+            rows = ratings.rankings(division)
             fighters = queries.fighters_by_ids(conn, [r.fighter_id for r in rows])
             return site.render("rankings.html", division=division, rows=rows, fighters=fighters,
                                canonical=f"/rankings/{division_slug}")
