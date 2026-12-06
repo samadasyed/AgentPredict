@@ -62,6 +62,14 @@ def _fights(n: int) -> str:
     return "the one fight" if n == 1 else f"the {n} fights"
 
 
+def _named(forecaster: str, *, start: bool = False) -> str:
+    """The name as it reads inside a sentence: our own model takes an article."""
+    label = _label(forecaster)
+    if not forecaster.startswith("model/"):
+        return label
+    return f"{'The' if start else 'the'} {label}"
+
+
 def _sentences(body: dict) -> list[str]:
     rows = body["forecasters"]
     graded = sum(b["graded"] for b in body["bouts"])
@@ -71,7 +79,7 @@ def _sentences(body: dict) -> list[str]:
     out = []
     # Our own model first, then the market: the page is about how we did.
     for row in sorted(rows, key=lambda r: (not r["forecaster"].startswith("model/"), r["forecaster"])):
-        label, n = _label(row["forecaster"]), row["bouts"]
+        label, n = _named(row["forecaster"], start=True), row["bouts"]
         if n == 1:
             verdict = "picked the winner" if row["credit"] == 1 else (
                 "missed the winner" if row["credit"] == 0 else "called it a coin flip")
@@ -83,7 +91,7 @@ def _sentences(body: dict) -> list[str]:
             out.append(f"{label} had picks on {n} of the {graded} fights and got "
                        f"{_count(row['credit'])} right.")
     for pair in body["head_to_head"]:
-        first, second = _label(pair["first"]), _label(pair["second"])
+        first, second = _named(pair["first"]), _named(pair["second"])
         a, b = pair["first_log_loss"], pair["second_log_loss"]
         where = f"On {_fights(pair['bouts'])} both picked"
         if abs(a - b) < 0.0005:
@@ -133,7 +141,7 @@ def view(card: StoredCard) -> ReportView:
         on_winner = {f["forecaster"]: f["prob_winner"] for f in bout["forecasts"]}
         bouts.append(BoutRow(url, winner, loser, bout["method"], bout["end_round"],
                              bout["end_time_s"], on_winner))
-        misses.extend(Miss(_label(name), winner["name"], loser["name"], p, bout["method"], url)
+        misses.extend(Miss(_named(name, start=True), winner["name"], loser["name"], p, bout["method"], url)
                       for name, p in on_winner.items() if p < 0.5)
     misses.sort(key=lambda m: (m.on_winner, m.label))
     return ReportView(card, _sentences(body), forecasters, columns, bouts, misses[:5], ungraded,
@@ -147,5 +155,6 @@ _WON_BY = {"KO/TKO": "by knockout", "SUB": "by submission", "U-DEC": "by unanimo
 
 def miss_text(miss: Miss) -> str:
     how = _WON_BY.get(miss.method or "")
-    return (f"{miss.label} gave {miss.winner} a {chance(miss.on_winner)} chance against "
+    text = (f"{miss.label} gave {miss.winner} a {chance(miss.on_winner)} chance against "
             f"{miss.loser}. {miss.winner} won{' ' + how if how else ''}.")
+    return text.replace("..", ".")          # a name ending in "Jr." at the end of a sentence

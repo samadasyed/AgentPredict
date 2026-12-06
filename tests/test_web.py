@@ -332,12 +332,12 @@ def test_report_card_page_reads_the_stored_card(client, conn):
     assert page.status_code == 200
     text = page.text
     assert "Polymarket picked the winner in the one fight." in text
-    assert "In-House AI Model missed the winner in the one fight." in text
-    assert "On the one fight both picked, Polymarket was closer than In-House AI Model." in text
+    assert "The In-House AI Model missed the winner in the one fight." in text
+    assert "On the one fight both picked, Polymarket was closer than the In-House AI Model." in text
     assert "One card does not prove much" in text
     assert 'missed: </span>30%</td>' in text and '<td class="num strong">65%</td>' in text
     assert ">Market</th>" in text and ">AI Model</th>" in text              # short column headings
-    assert "In-House AI Model gave Ali Alpha a 30% chance against Dan Delta. Ali Alpha won by knockout." in text
+    assert "The In-House AI Model gave Ali Alpha a 30% chance against Dan Delta. Ali Alpha won by knockout." in text
     assert 'rel="canonical" href="https://example.test/events/ufc-2-middle-card/report"' in text
     entry = conn.execute("SELECT entry_hash FROM forecasts ORDER BY forecast_id").fetchone()[0]
     assert entry[:16] in text                                            # traceable to the ledger
@@ -375,9 +375,9 @@ def test_report_card_text_follows_the_numbers():
 
     assert reportcard.chance(0.498) == "49.8%" and reportcard.chance(0.5) == "50%"
     assert reportcard.chance(0.47) == "47%"
-    assert view.sentences[0] == "In-House AI Model picked 2.5 of 3 winners."
+    assert view.sentences[0] == "The In-House AI Model picked 2.5 of 3 winners."
     assert view.sentences[1] == "Polymarket had picks on 2 of the 3 fights and got 1 right."
-    assert view.sentences[2] == ("On the 2 fights both picked, In-House AI Model was closer than "
+    assert view.sentences[2] == ("On the 2 fights both picked, the In-House AI Model was closer than "
                                  "Polymarket: it gave the winner the better chance in 2 of them.")
     assert [b["why_not"] for b in view.ungraded] == ["draw"]
     assert len(view.bouts) == 3 and view.misses == []
