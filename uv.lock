@@ -30,6 +30,7 @@ model = [
 web = [
     { name = "fastapi" },
     { name = "jinja2" },
+    { name = "numpy" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -47,6 +48,7 @@ requires-dist = [
     { name = "jinja2", marker = "extra == 'web'", specifier = ">=3.1" },
     { name = "lightgbm", marker = "extra == 'model'", specifier = ">=4.5" },
     { name = "numpy", marker = "extra == 'model'", specifier = ">=2.0" },
+    { name = "numpy", marker = "extra == 'web'", specifier = ">=2.0" },
     { name = "pandas", marker = "extra == 'model'", specifier = ">=2.2" },
     { name = "scikit-learn", marker = "extra == 'model'", specifier = ">=1.5" },
     { name = "scipy", marker = "extra == 'model'", specifier = ">=1.14" },
