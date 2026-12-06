@@ -50,6 +50,7 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | Forecast job | `forecasting`, `ap forecast [--dry-run] [--checkpoint FILE]` | done: model + firm market sources, re-issue on a move of 0.01, lock at 12:00 UTC |
 | Ledger check and backups | `backup`, `ap verify-ledger`, `ap backup` | done |
 | Unattended refresh | `ops/` | done; timer enabled |
+| CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | written; has never run (nothing pushed) |
 | Website | `agentpredict.web`, `ap serve` | see below |
 | Grading | `web.queries.graded_forecasts` (read side) | scoreboard grades from the ledger on read; no stored report cards yet |
 | Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
@@ -108,7 +109,8 @@ its branch can be removed.
    (results reach Wikipedia overnight), confirm the scoreboard grades model
    and market, then build the stored report card (roadmap 3–4).
 2. Site items above (roadmap 5–7).
-3. Production packaging and CI (roadmap 8–9). **No deploy without approval.**
+3. Production packaging (roadmap 8). **No deploy without approval.** The CI
+   workflow is written and unproven: watch its first run after the first push.
 4. Statistics for new bouts once the owner picks a source (roadmap 10): the
    model's striking and grappling inputs stop updating after 2026-11-21.
 5. Modeling follow-ups (roadmap 11–14).

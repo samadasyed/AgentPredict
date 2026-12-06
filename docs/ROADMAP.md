@@ -28,7 +28,8 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    behind the existing tunnel, the refresh timer, off-machine backup of the
    database, a health check that alerts when a pass fails or the site is
    down. Cutover needs the owner.
-9. CI: tests and lint on every push.
+9. CI: tests, lint and the checkpoint check run on every push
+   (`.github/workflows/ci.yml`; written, first run happens on the first push).
 
 ## Then: better forecasts
 
