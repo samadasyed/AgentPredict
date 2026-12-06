@@ -25,7 +25,7 @@ start of every session, and once more as close to the lock as possible.
 
 Each pass (`ops/refresh.sh`, about ten seconds) verifies the ledger, syncs the
 schedule, statistics and prices, rebuilds ratings, issues forecasts, appends a checkpoint
-line when the ledger grew, and takes one verified snapshot a day into
+line when the ledger grew, stores report cards for finished cards, and takes one verified snapshot a day into
 `data/backups/` (14 kept). It never commits or pushes. Details and restore
 steps: `ops/README.md`.
 
@@ -34,11 +34,11 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (363 tests green, ruff clean)
+## What exists on branch `samad` (379 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
-| DB + migrations 0001–0008, 0010–0012 | `agentpredict.db` | done |
+| DB + migrations 0001–0012 | `agentpredict.db` | done |
 | Raw store + polite fetcher | `rawstore`, `fetch` | done |
 | Loader with multi-source linking, ownership, discrepancy queue | `ingest.load` | done |
 | Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
@@ -54,7 +54,7 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | Unattended refresh | `ops/` | done; timer enabled |
 | CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | runs on push |
 | Website | `agentpredict.web`, `ap serve` | see below |
-| Grading | `web.queries.graded_forecasts` (read side) | scoreboard grades from the ledger on read; no stored report cards yet |
+| Grading | `grading`, `ap grade`, `web.reportcard` | report card per finished card, stored append-only with revisions (`report_cards`); page at `/events/<slug>/report`; scoreboard totals are still computed from the ledger on read |
 | Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
 
 Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
@@ -69,7 +69,7 @@ Older hand-made copies: `data/scratch/pre_sync.sqlite`,
 `data/models/logistic-v1_2026-12-05.json`; it is not refitted automatically
 (D-013).
 
-Next free migration number: 0009 (0013 if it touches modeling tables).
+Next free migration number: 0013.
 
 ## Website (`src/agentpredict/web/`)
 
@@ -95,8 +95,7 @@ server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
 Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
 
-Still to do on the site (order in `ROADMAP.md`): stored per-card report
-cards; fighter index; Atom feed and calendar file; a
+Still to do on the site (order in `ROADMAP.md`): fighter index; Atom feed and calendar file; a
 post-card home page; self-host or drop the IBM Plex typeface; dark-theme
 review of the remaining pages (bout and fighter pages checked with
 `scripts/shoot.py --dark`); supporter-tier "notify me" box (`PRODUCT.md`, not built).
@@ -110,9 +109,10 @@ its branch can be removed.
 
 ## Next steps (in order)
 
-1. **UFC 335:** commit checkpoint lines as they appear; after the card
-   (results reach Wikipedia overnight), confirm the scoreboard grades model
-   and market, then build the stored report card (roadmap 3–4).
+1. **UFC 335:** commit and push checkpoint lines as they appear. The
+   morning after the card, open `/events/ufc-335-oliveira-vs-lopes/report`
+   (`ap serve`) and check it against the results and the scoreboard: this
+   is the first real report card, built so far only on made-up results.
 2. Site items above (roadmap 5–7).
 3. Production packaging (roadmap 8). **No deploy without approval.**
 4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11

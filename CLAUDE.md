@@ -68,7 +68,7 @@ uv sync --extra model --extra web      # install (host python 3.14, uv-managed v
 uv run pytest -q                       # v2 test suite
 uv run ruff check src tests            # lint
 uv run ruff format src tests           # format
-uv run ap --help                       # v2 operations: sync-schedule/-stats/-markets, rate, forecast, verify-ledger, backup, serve
+uv run ap --help                       # v2 operations: sync-schedule/-stats/-markets, rate, forecast, grade, verify-ledger, backup, serve
 ops/refresh.sh                         # one full unattended pass (also runs hourly; see ops/README.md)
 make test-py                           # legacy v1 Python suites (needs .venv-test; see handoff/RUNBOOK.md)
 .venv-test/bin/python scripts/shoot.py <url> <out.png> <wait_s> [--mobile] [--full] [--dark]   # screenshots (host chromium-browser)
