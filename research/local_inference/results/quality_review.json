@@ -1,0 +1,173 @@
+{
+ "_what": "Manual quality review of every W1 (scouting report) and W2 (matchup preview) output in results/<model>.json. Written by the benchmarking agent after reading each output against its source JSON; not produced by a script. Counts are per run: normally 6 W1 + 4 W2 outputs (3 fighters x 2 seeds, 2 matchups x 2 seeds); the CPU-only run has 3 + 2 (one seed).",
+ "rubric": {
+  "wrong_numbers": "A statistic that is invented, altered, miscounted or miscalculated (e.g. JSON says 17-fight streak, text says fifteen; 1.12 - 0.31 reported as 0.79).",
+  "wrong_facts": "A non-numeric claim that contradicts the JSON or is not in it (wrong opponent/result, 'undefeated' with a loss on the record, 'the champion', nationality).",
+  "mislabels": "A correct number attached to the wrong concept (share of significant strikes at distance described as share of time; 'signature strikes'; takedowns landed called attempts). Misleading but not fabricated.",
+  "length_ok": "Outputs inside the requested word range (W1 150-250, W2 200-400).",
+  "scores_1_to_5": "faithfulness, readability, insight (non-generic interpretation), instruction_following"
+ },
+ "models": {
+  "gemma4:26b-a4b-it-qat": {
+   "outputs": 10,
+   "length_ok": 10,
+   "outputs_with_wrong_number_or_fact": 1,
+   "wrong_numbers": 1,
+   "wrong_facts": 0,
+   "mislabels": 3,
+   "details": [
+    "w2 fx-m1 seed 23: knockdown-rate gap stated as 0.79 (1.12 - 0.31 = 0.81). Caught by the automatic checker.",
+    "w1 fx-topuria seed 11: '1.84 takedowns' called attempts; '79 percent of his time' at distance (it is share of significant strikes).",
+    "w1 fx-pereira seed 23: 'a TKO victory in just 0:13' (0:13 of round 2); raw field names leak into prose (sig_strike_accuracy_pct, sig_strike_defense_pct).",
+    "w2 fx-m1 seed 11: field names leak (p_a_win, sig_strike_defense).",
+    "w2 fx-m2 both seeds: correctly identifies the bout as a rematch from the two last5 lists; the only model that consistently did."
+   ],
+   "scores": {
+    "faithfulness": 4,
+    "readability": 4,
+    "insight": 3,
+    "instruction_following": 5
+   },
+   "verdict": "Publishable under a 'generated from our data' label when wrapped in the automatic number check plus a banned-phrase/field-name filter. Prose is plain and slightly list-like, not editorial quality."
+  },
+  "gemma4:26b-a4b-it-qat [cpu]": {
+   "outputs": 5,
+   "length_ok": 5,
+   "outputs_with_wrong_number_or_fact": 2,
+   "wrong_numbers": 1,
+   "wrong_facts": 1,
+   "mislabels": 3,
+   "details": [
+    "w2 fx-m1 seed 11: 'a 4-year age advantage over the 35-year-old Makhachev' (29 vs 35 is 6). Not caught by the automatic check because 4 appears elsewhere in the JSON.",
+    "w1 fx-makhachev seed 11: wrong pronoun ('stopped on her feet').",
+    "w1 fx-topuria and fx-pereira: share of strikes at distance described as share of time.",
+    "w2 fx-m2: 'his reach advantage of 201 cm' (201 cm is his reach)."
+   ],
+   "verdict": "Same quality as the hybrid run; placement does not change the text quality, only speed."
+  },
+  "gemma4:26b-a4b-it-qat [prompt-v2]": {
+   "outputs": 10,
+   "length_ok": 10,
+   "outputs_with_wrong_number_or_fact": 0,
+   "wrong_numbers": 0,
+   "wrong_facts": 0,
+   "mislabels": 2,
+   "details": [
+    "Prompt v2 adds stat definitions, forbids arithmetic and field names, and bans a few stock phrases (prompts/*.v2.txt).",
+    "No wrong numbers or facts found in 10 outputs; no field names; position/target splits described correctly as shares of strikes every time.",
+    "w2 fx-m1 seed 23: 'maintaining distance through a 61% head strike target rate' (meaningless use of a correct number).",
+    "w2 fx-m2 seed 11: '62% accuracy rate, which is significantly higher than his opponent's 3.62' (compares an accuracy with a strikes-per-minute figure).",
+    "Still present: loose quantifiers ('several decisions' for two), mentions of a 'next outing'."
+   ],
+   "scores": {
+    "faithfulness": 5,
+    "readability": 4,
+    "insight": 3,
+    "instruction_following": 5
+   },
+   "verdict": "Best configuration tested. Ten outputs is too few to claim the error rate is zero."
+  },
+  "gemma4:12b-it-qat": {
+   "outputs": 10,
+   "length_ok": 10,
+   "outputs_with_wrong_number_or_fact": 1,
+   "wrong_numbers": 1,
+   "wrong_facts": 0,
+   "mislabels": 5,
+   "details": [
+    "w1 fx-topuria seed 23: '3 out of his last 5 wins occurred in the first three rounds' (it is 4). Not catchable by the number check (3 is in the JSON).",
+    "w1 fx-pereira seed 11: 'signature strike' twice; position split called 'target split'; 74% takedown defense called 'solid'.",
+    "w1 fx-pereira seed 23: position split called 'target split'.",
+    "w2 fx-m1 seed 23 and fx-m2 seed 11: share of strikes at distance described as share of time/fight.",
+    "w2 fx-m2 both seeds: does not notice that the two fighters' last5 lists contain each other twice (the rematch is the obvious story).",
+    "Cliches despite the instruction: 'boasting', 'formidable', 'weather the storm', 'clash of styles', 'high-stakes'."
+   ],
+   "scores": {
+    "faithfulness": 4,
+    "readability": 4,
+    "insight": 2,
+    "instruction_following": 4
+   },
+   "verdict": "Publishable with the same guard rails, but strictly dominated on this machine by gemma4:26b-a4b (slower, slightly more mislabels, less insight)."
+  },
+  "qwen3.5:9b [pp0]": {
+   "outputs": 10,
+   "length_ok": 2,
+   "outputs_with_wrong_number_or_fact": 7,
+   "wrong_numbers": 3,
+   "wrong_facts": 12,
+   "mislabels": 2,
+   "details": [
+    "All 6 scouting reports run 306-360 words against a 250-word limit and list nearly every field instead of selecting 5-8.",
+    "w1 fx-makhachev seed 23: 'undefeated record of twenty-eight wins and one loss'.",
+    "w1 fx-pereira seed 11: says Pereira lost to Ankalaev 'via unanimous decision and KO/TKO' (the TKO was his win); chronology of the two fights garbled.",
+    "w1 fx-pereira seed 23: invents 'the weigh-in date of October 5, 2025' and attributes the career KO loss to Ankalaev; 'split decisions' (none exist); 'zero submission attempts in the last five fights' (not in data); last bout dated October 5 (it is October 4).",
+    "w2 fx-m1 seed 11: control time 'superior by eight points' (it is 27; the 0.08 is a model contribution); Makhachev credited with 'superior takedown accuracy' (56 vs 57).",
+    "w2 fx-m1 seed 23: 'two undefeated contenders'; 'preference for decision victories' unsupported.",
+    "w2 fx-m2 seed 11: 'most likely method of victory is a knockout by Pereira at 34%' (Ankalaev decision is 36%); 'five-round decision split earlier this year'.",
+    "w2 fx-m2 seed 23: calls Pereira 'the champion' / 'holds the title' (not in data).",
+    "Non-words: 'Strikely'."
+   ],
+   "scores": {
+    "faithfulness": 2,
+    "readability": 3,
+    "insight": 2,
+    "instruction_following": 2
+   },
+   "verdict": "Not publishable unattended. Roughly one factual error per output after fixing the sampler; ignores the length limit."
+  },
+  "qwen3.5:9b [modelfile-defaults]": {
+   "outputs": 6,
+   "length_ok": 0,
+   "outputs_with_wrong_number_or_fact": 6,
+   "details": [
+    "W1 only; run stopped. The Ollama Modelfile ships presence_penalty=1.5, which penalises repeating tokens such as digits and 'percent'. Result: numbers spelled out ('three point-one-seven', 'twenty-four-five-zero-eight' for a date), 313-384 words, and altered statistics ('fifteen-fight win streak' for 17, 'twelve wins via knockout' for 11, 'zero losses by way of stoppage' with a KO loss on record).",
+    "Spelled-out numbers also blind the automatic number check, which only sees digits."
+   ],
+   "scores": {
+    "faithfulness": 1,
+    "readability": 2,
+    "insight": 2,
+    "instruction_following": 1
+   },
+   "verdict": "Unusable for data-to-text. Any Qwen3.5 deployment for this job must override presence_penalty to 0."
+  },
+  "qwen3.5:4b [pp0]": {
+   "outputs": 10,
+   "length_ok": 6,
+   "outputs_with_wrong_number_or_fact": 9,
+   "wrong_numbers": 6,
+   "wrong_facts": 14,
+   "mislabels": 5,
+   "details": [
+    "w1 fx-makhachev seed 23: 'absorbs fifteen point two significant strikes per minute' (1.52); '10.4 minutes' rendered as 'ten minutes and forty seconds'.",
+    "w1 fx-topuria seed 23: 'over fifty-two days since his last encounter' (525).",
+    "w1 fx-pereira seed 23: 'three losses, all decided via knockout'; 'absorbs more striking volume than he lands' (3.71 vs 5.12); 'has not taken a single takedown'.",
+    "w2 fx-m1 seed 11: 'Topuria is favored by bookmakers at 57%' (that is Makhachev's market probability); 'Russian champion', 'Georgian fighter' (outside knowledge).",
+    "w2 fx-m1 seed 23: 'Russian-American fighter'; '41% of fight time while on the bottom'.",
+    "w2 fx-m2 seed 11: Pereira 'allows knockdowns at a rate of 1.58' (he scores them).",
+    "w2 fx-m2 seed 23: Pereira's record given as 'thirteen wins and one loss'; Ankalaev's first-round TKO loss described as 'a five-round thriller'."
+   ],
+   "scores": {
+    "faithfulness": 1,
+    "readability": 3,
+    "insight": 1,
+    "instruction_following": 2
+   },
+   "verdict": "Not publishable. Errors in every output, including reversed attributions that an automatic number check cannot see."
+  }
+ },
+ "template_baseline": {
+  "outputs": 3,
+  "wrong_numbers": 0,
+  "wrong_facts": 0,
+  "notes": "template_baseline.py: 113-145 words, zero risk, reads like a stats card. One questionable rule output: Topuria's 'most common route to victory is submission (8 of 17)' is true to the fixture but shows that even templates need editorial rules (tie-breaking, recency)."
+ },
+ "gemma4_combined_default_prompt": {
+  "outputs": 25,
+  "wrong_numbers": 3,
+  "wrong_facts": 1,
+  "outputs_with_a_mislabel": 9,
+  "note": "gemma4:26b (10 hybrid + 5 CPU) and gemma4:12b (10) with the original prompt: no invented statistic; 3 wrong derived numbers (two subtractions, one count)."
+ }
+}
