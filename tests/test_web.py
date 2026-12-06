@@ -405,3 +405,43 @@ def test_fighter_index_lists_everyone_by_family_name_with_ufc_records(client):
     assert "Ali Alpha" in client.get("/fighters?letter=zzz").text       # unknown letter: first page
     assert "/fighters?letter=b</loc>" in client.get("/sitemap.xml").text
 
+
+def test_feed_and_calendar_carry_the_schedule_and_report_cards(client, conn):
+    from xml.etree import ElementTree
+
+    from agentpredict import grading
+
+    freeze(conn, "f3", "model/logistic-v1", 0.8, 2026, 8, 31, 9)
+    grading.grade_due(conn, now=datetime(2026, 12, 6, 12, tzinfo=UTC))
+
+    feed = client.get("/feed.xml")
+    assert feed.headers["content-type"].startswith("application/atom+xml")
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ElementTree.fromstring(feed.text)                             # well-formed XML
+    titles = [e.findtext("a:title", namespaces=ns) for e in root.findall("a:entry", ns)]
+    assert titles == ["Report card: UFC 2: Middle Card", "UFC 3: Next Card"]
+    first = root.find("a:entry", ns)
+    assert first.find("a:link", ns).get("href") == "https://example.test/events/ufc-2-middle-card/report"
+    assert first.findtext("a:summary", namespaces=ns) == "Model logistic-v1 picked 1 of 1 winners."
+    assert "headlined by Ali Alpha vs. Cyríl Charlie" in feed.text
+    assert root.findtext("a:updated", namespaces=ns).endswith("Z")
+
+    cal = client.get("/calendar.ics")
+    assert cal.headers["content-type"].startswith("text/calendar")
+    lines = cal.text.split("\r\n")
+    assert lines[0] == "BEGIN:VCALENDAR" and lines[-2] == "END:VCALENDAR"
+    assert "DTSTART;VALUE=DATE:20261212" in lines and "DTEND;VALUE=DATE:20261213" in lines
+    assert "SUMMARY:UFC 3: Next Card" in lines and "LOCATION:Paris" in lines
+    assert cal.text.count("BEGIN:VEVENT") == 1                           # past cards are not listed
+    assert all(len(line.encode()) <= 75 for line in lines)
+    assert 'type="application/atom+xml"' in client.get("/").text
+    assert "/calendar.ics" in client.get("/events").text
+
+
+def test_calendar_text_is_escaped_and_long_lines_folded():
+    from agentpredict.web import feeds
+
+    assert feeds._ics_text("Paris, France; Accor\nArena") == r"Paris\, France\; Accor\nArena"
+    folded = feeds._fold("DESCRIPTION:" + "é" * 80)
+    assert all(len(part.encode()) <= 75 for part in folded.split("\r\n"))
+    assert folded.replace("\r\n ", "") == "DESCRIPTION:" + "é" * 80
