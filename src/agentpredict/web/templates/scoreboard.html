@@ -16,6 +16,14 @@
 <p><b>Nothing has been graded yet.</b> The first forecasts are frozen before the next card and scored once its results are in.</p>
 {% endif %}
 
+{% if cards %}
+<h2>Report cards</h2>
+<div class="table-scroll"><table class="narrow">
+  <thead><tr><th>Card</th><th class="hide-s">Date</th><th>Winners picked</th></tr></thead>
+  <tbody>{% for c in cards %}<tr><td class="strong"><a href="/events/{{ c.event.slug }}/report">{{ c.event.name }}</a></td><td class="dim nowrap hide-s">{{ c.event.date|short_date }}</td><td>{% for label, picked in c.results %}{{ label }} {{ picked }}{{ '' if loop.last else ' · ' }}{% else %}<span class="dim">nothing gradable</span>{% endfor %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
 <h2>The rules</h2>
 <ol class="rules">
   <li>Before a card, each forecaster’s probability for every bout is appended to a ledger. Each entry includes a hash of the entry before it, so no entry can be altered or removed without breaking the chain.</li>
