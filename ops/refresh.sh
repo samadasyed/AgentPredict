@@ -45,6 +45,7 @@ status=0
 step "schedule" "$ap" sync-schedule --max-age-minutes "$schedule_max_age"
 step "statistics" "$ap" sync-stats
 step "markets" "$ap" sync-markets
+step "price history" "$ap" sync-prices
 step "ratings" "$ap" rate
 
 if forecast="$("$ap" forecast --checkpoint "$checkpoints" 2>&1)"; then

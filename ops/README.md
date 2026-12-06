@@ -13,10 +13,11 @@ the legacy `ap-*` containers or serves anything publicly.
 | 2. Schedule and results (Wikipedia; pages re-read at most every 6 h) | `ap sync-schedule --max-age-minutes 360` | reported, pass continues |
 | 3. Per-round statistics and fighter measurements for recent cards (statistics mirror; a card's file re-read at most every 3 h while it lacks anything, daily after) | `ap sync-stats` | reported, pass continues |
 | 4. Market prices (Polymarket) | `ap sync-markets` | reported, pass continues |
-| 5. Ratings shown on the site | `ap rate` | reported, pass continues |
-| 6. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
-| 7. Report cards for past cards whose results are in (a changed result adds a revision) | `ap grade` | reported, pass continues |
-| 8. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
+| 5. Price series of each open market matched to a bout (one small request per market, only what is new) | `ap sync-prices` | reported, pass continues |
+| 6. Ratings shown on the site | `ap rate` | reported, pass continues |
+| 7. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
+| 8. Report cards for past cards whose results are in (a changed result adds a revision) | `ap grade` | reported, pass continues |
+| 9. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
 
 A pass takes about ten seconds. A second copy started while one is running
 exits immediately (`flock` on `data/refresh.lock`). Exit status: 0 all good,
