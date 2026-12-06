@@ -94,14 +94,16 @@ class Record:
 
 # ── forecasts ────────────────────────────────────────────────────────────────
 
-_FORECASTER_LABELS = {"market/polymarket": "Polymarket", FALLBACK_KEY: "Rating estimate"}
+MODEL_NAME = "In-House AI Model"      # what the site calls our own statistical model
+_FORECASTER_LABELS = {"market/polymarket": "Polymarket", FALLBACK_KEY: "Ratings only",
+                      "model/logistic-v1": MODEL_NAME}
 
 
 def _label(forecaster: str) -> str:
     if forecaster in _FORECASTER_LABELS:
         return _FORECASTER_LABELS[forecaster]
     kind, _, name = forecaster.partition("/")
-    return f"Model {name}" if kind == "model" else forecaster
+    return f"{MODEL_NAME} ({name})" if kind == "model" else forecaster
 
 
 def forecast_lines(conn: sqlite3.Connection, ratings, row: sqlite3.Row) -> tuple[ForecastLine, ...]:
@@ -133,7 +135,7 @@ def forecast_lines(conn: sqlite3.Connection, ratings, row: sqlite3.Row) -> tuple
                 link=f"https://polymarket.com/event/{view.venue_slug}" if view.venue_slug else None))
 
     if not any(line.key.startswith("model/") for line in lines) and row["status"] == "scheduled":
-        lines.append(ForecastLine(FALLBACK_KEY, "Rating estimate",
+        lines.append(ForecastLine(FALLBACK_KEY, _label(FALLBACK_KEY),
                                   ratings.predict(row["a_id"], row["b_id"]), None, frozen=False,
                                   note="from ratings alone"))
     order = {"model": 0, "rating": 1, "market": 2}
@@ -345,7 +347,7 @@ def price_lines(conn: sqlite3.Connection, fight_id: int, event_date: str
     latest = rows[-1]["forecaster"] if rows else None
     model = [(datetime.fromisoformat(r["issued_at"].replace("Z", "+00:00")), r["prob_a"])
              for r in rows if r["forecaster"] == latest]
-    return market, model, _label(latest) if latest else "Model"
+    return market, model, _label(latest) if latest else MODEL_NAME
 
 
 def market_trends(conn: sqlite3.Connection, fight_ids: list[int], since: datetime
@@ -536,8 +538,8 @@ def backtest_record(conn: sqlite3.Connection) -> list[BacktestWindow]:
     from agentpredict.evaluation import metrics
     from agentpredict.modeling import lineup
 
-    models = {lineup.PRODUCTION_MODEL: "Model", "model/glicko": "Rating alone",
-              lineup.MARKET: "Closing betting line"}
+    models = {lineup.PRODUCTION_MODEL: MODEL_NAME, "model/glicko": "Ratings only",
+              lineup.MARKET: "Betting odds at fight time"}
     rows = conn.execute(
         f"""SELECT b.model, b.prob_a, b.fight_id, e.event_date, f.outcome
             FROM backtest_forecasts b

@@ -1,46 +1,46 @@
 {% extends "base.html" %}
 {% set section = 'scoreboard' %}
-{% block title %}Scoreboard: who forecasts UFC fights best · {{ site_name }}{% endblock %}
+{% block title %}Scoreboard: who picks UFC fights best · {{ site_name }}{% endblock %}
 {% block canonical %}/scoreboard{% endblock %}
 {% block main %}
 <h1>Scoreboard</h1>
-<p class="lede">Every forecaster on this site is graded on the same bouts by the same rules, and the misses stay up.</p>
+<p class="lede">Everyone is scored on the same fights by the same rules, and the misses stay up.</p>
 {% if rows %}
 <div class="table-scroll"><table>
-  <thead><tr><th>Forecaster</th><th class="num">Bouts</th><th class="num">Events</th><th class="num" title="Share of bouts where the side given more than 50% won">Accuracy</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
+  <thead><tr><th>Who</th><th class="num">Fights</th><th class="num">Events</th><th class="num" title="How often the side given more than 50% won">Accuracy</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
   <tbody>{% for r in rows %}<tr{% if r.n < 50 %} class="faint"{% endif %}><td class="strong">{{ r.label }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.events }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td><td class="num">{{ '%.3f'|format(r.brier) }}</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="note">Greyed rows rest on fewer than 50 bouts, where luck dominates. Draws, no contests and cancelled bouts are excluded for everyone.</p>
-{% for r in rows if r.chart %}<section><h2>Calibration: {{ r.label }}</h2>{{ r.chart }}</section>{% endfor %}
+<p class="note">Grey rows have fewer than 50 fights, which is too few to tell skill from luck. Draws, no contests and cancelled fights are left out for everyone.</p>
+{% for r in rows if r.chart %}<section><h2>Does 70% mean 70%? {{ r.label }}</h2>{{ r.chart }}</section>{% endfor %}
 {% else %}
-<p><b>Nothing has been graded yet.</b> The first forecasts are frozen before the next card and scored once its results are in.</p>
+<p><b>Nothing scored yet.</b> Picks lock before the next card and get scored once the results are in.</p>
 {% endif %}
 
 {% if cards %}
 <h2>Report cards</h2>
 <div class="table-scroll"><table class="narrow">
   <thead><tr><th>Card</th><th class="hide-s">Date</th><th>Winners picked</th></tr></thead>
-  <tbody>{% for c in cards %}<tr><td class="strong"><a href="/events/{{ c.event.slug }}/report">{{ c.event.name }}</a></td><td class="dim nowrap hide-s">{{ c.event.date|short_date }}</td><td>{% for label, picked in c.results %}{{ label }} {{ picked }}{{ '' if loop.last else ' · ' }}{% else %}<span class="dim">nothing gradable</span>{% endfor %}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for c in cards %}<tr><td class="strong"><a href="/events/{{ c.event.slug }}/report">{{ c.event.name }}</a></td><td class="dim nowrap hide-s">{{ c.event.date|short_date }}</td><td>{% for label, picked in c.results %}{{ label }} {{ picked }}{{ '' if loop.last else ' · ' }}{% else %}<span class="dim">nothing to score</span>{% endfor %}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
 
 <h2>The rules</h2>
 <ol class="rules">
-  <li>Before a card, each forecaster’s probability for every bout is appended to a ledger. Each entry includes a hash of the entry before it, so no entry can be altered or removed without breaking the chain.</li>
-  <li>The forecast that counts is the last one issued before 12:00 UTC on the day of the event.</li>
-  <li>After the card, each forecast is scored against the official result with accuracy, log loss and the Brier score.</li>
-  <li>The market is graded as a forecaster too, using the Polymarket midpoint when the spread is at most 4 points and at least $1,000 has traded.</li>
+  <li>Before a card, every pick for every fight is written to a permanent record. Each entry is chained to the one before it, so nobody can change or remove one without it showing.</li>
+  <li>The pick that counts is the last one made before 12:00 UTC on fight day.</li>
+  <li>After the card, each pick is scored against the official result: accuracy, plus log loss and the Brier score, which measure how close the percentages were.</li>
+  <li>The market gets scored too. We use Polymarket’s price when at least $1,000 has traded and the buy and sell prices are within 4 points.</li>
 </ol>
 
-<h2>Ledger</h2>
+<h2>The record</h2>
 {% if ledger.entries %}
-<p>{{ ledger.entries }} entries on {{ ledger.bouts }} bouts, {{ ledger.first_at|utc_time }} to {{ ledger.last_at|utc_time }}. Head: <span class="mono">{{ ledger.head }}</span></p>
-<p class="note">Check it yourself: download <a href="/ledger.jsonl">the whole ledger</a> and <a href="/static/verify_ledger.py">a short script</a> that recomputes every hash (<span class="mono">python3 verify_ledger.py ledger.jsonl --expect &lt;a head you saved earlier&gt;</span>). If the head you saved is still in the chain, nothing issued before it has been changed.</p>
+<p>{{ ledger.entries }} picks on {{ ledger.bouts }} fights, {{ ledger.first_at|utc_time }} to {{ ledger.last_at|utc_time }}. Latest fingerprint: <span class="mono">{{ ledger.head }}</span></p>
+<p class="note">Check it yourself: download <a href="/ledger.jsonl">the full record</a> and <a href="/static/verify_ledger.py">a short script</a> that recomputes every fingerprint (<span class="mono">python3 verify_ledger.py ledger.jsonl --expect &lt;a fingerprint you saved earlier&gt;</span>). If the fingerprint you saved is still in the chain, nothing before it has been changed.</p>
 <div class="table-scroll"><table>
-  <thead><tr><th>Issued</th><th>Bout</th><th>Forecaster</th><th class="num">Left fighter</th><th class="hide-s">Entry hash</th></tr></thead>
-  <tbody>{% for e in entries %}<tr><td class="nowrap dim">{{ e.issued_at|utc_time }}</td><td><a href="/events/{{ e.event_slug }}/{{ e.a_slug }}-vs-{{ e.b_slug }}">{{ e.a_name }} vs. {{ e.b_name }}</a></td><td>{{ e.forecaster }}</td><td class="num">{{ '%.1f%%'|format(e.prob_a * 100) }}</td><td class="mono hide-s">{{ e.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
+  <thead><tr><th>Locked in</th><th>Fight</th><th>Who</th><th class="num">Left fighter</th><th class="hide-s">Fingerprint</th></tr></thead>
+  <tbody>{% for e in entries %}<tr><td class="nowrap dim">{{ e.issued_at|utc_time }}</td><td><a href="/events/{{ e.event_slug }}/{{ e.a_slug }}-vs-{{ e.b_slug }}">{{ e.a_name }} vs. {{ e.b_name }}</a></td><td>{{ e.forecaster|who }}</td><td class="num">{{ '%.1f%%'|format(e.prob_a * 100) }}</td><td class="mono hide-s">{{ e.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
 </table></div>
 {% else %}
-<p>The ledger is empty.</p>
+<p>Nothing locked in yet.</p>
 {% endif %}
 {% endblock %}

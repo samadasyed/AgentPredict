@@ -1,62 +1,62 @@
 {% extends "base.html" %}
 {% set section = 'methodology' %}
-{% block title %}How this works · {{ site_name }}{% endblock %}
+{% block title %}How it works · {{ site_name }}{% endblock %}
 {% block canonical %}/methodology{% endblock %}
 {% block main %}
 <article class="prose">
-<h1>How this works</h1>
-<p class="lede">A probability is only worth reading if you can check it later. This page says where every number comes from and how each one is held to account.</p>
+<h1>How it works</h1>
+<p class="lede">Anyone can post a prediction. We post ours before the fights, keep every one, and score them in public afterwards. Here is where the numbers come from.</p>
 
-<h2 id="reading">Reading a forecast</h2>
-<p>Every bout is drawn as one bar split between the two fighters. “62%” means that if the fight could be run many times, we would expect that fighter to win about 3 times in 5. It is not a pick, and the other fighter winning does not make it wrong; a forecaster is judged over hundreds of bouts, on the <a href="/scoreboard">scoreboard</a>.</p>
+<h2 id="reading">How to read a prediction</h2>
+<p>Each fight gets one bar, split between the two fighters. “62%” means: if this fight happened many times, we think that fighter wins about 3 times out of 5. It is a chance, not a lock, and an upset does not make a prediction wrong. What counts is the record over hundreds of fights, and that is on the <a href="/scoreboard">scoreboard</a>.</p>
 
-<h2 id="data">Data</h2>
-<p>The database holds {{ '{:,}'.format(counts.fights) }} UFC bouts across {{ '{:,}'.format(counts.events) }} events, from {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}. The schedule, announced bouts, cancellations and results are read from Wikipedia. Round-by-round statistics are the UFC’s published fight statistics, taken from a public community dataset. Where two sources disagree about a result, the disagreement is logged for review instead of being overwritten.</p>
+<h2 id="data">The data</h2>
+<p>We keep {{ '{:,}'.format(counts.fights) }} UFC fights from {{ '{:,}'.format(counts.events) }} events, {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}. The schedule, fight announcements, cancellations and results come from Wikipedia. Round-by-round stats are the UFC’s published numbers, taken from a public community dataset. When two sources disagree about a result, we flag it for a person to check. We do not quietly overwrite it.</p>
 
 <h2 id="ratings">Ratings</h2>
-<p>Each fighter has a rating built from UFC results alone. Everyone starts at 1,500; after a bout the winner takes points from the loser, more for an upset than for an expected win, and a split decision counts for less than a finish. Next to the rating is its uncertainty (“±”): it shrinks with every bout and grows again with time away, and a fighter we know little about moves further after each result.</p>
-<p>The rating knows nothing about how a fight went beyond the result, about injuries, or about fights outside the UFC, so a debutant with a long record elsewhere starts at the same 1,500 as anyone else. On its own it picks the winner about 58% of the time in our tests. We show it as a rating; the forecast comes from the model.</p>
+<p>Every fighter has a rating based only on UFC results. Everyone starts at 1,500. Win and you take points from the loser: more for an upset, fewer for beating someone you were supposed to beat, and a split decision is worth less than a finish. The “±” next to a rating shows how unsure it is. It shrinks with every fight and grows during time off.</p>
+<p>The rating only knows who won and how. It knows nothing about injuries or fights outside the UFC, so a newcomer with a long record elsewhere still starts at 1,500. By itself it picks the winner about 58% of the time in our tests. We use it to rank fighters. The predictions come from the model.</p>
 
-<h2 id="model">The model</h2>
-<p>The forecast for a bout is a logistic regression: a weighted sum of differences between the two fighters, turned into a probability. It compares 29 things in six groups: ratings (the one above, plus a second that scores how each bout went, not only who won), age, UFC experience, reach and height, striking, and grappling. Rates such as strikes landed per minute are computed from each fighter’s UFC bouts <em>before</em> the one being forecast, weighted toward recent ones, and pulled toward the division average when a fighter has little cage time.</p>
-<p>The model is symmetric: swapping the two fighters gives exactly one minus the forecast, and it does not know which corner or which side of the bill a fighter is on. It cannot see injuries, camp changes, weight cuts, or anything else that is not in the fight record. Each bout page shows which groups pushed the forecast and in which direction.</p>
+<h2 id="model">The In-House AI Model</h2>
+<p>Our predictions come from a machine-learning model we built ourselves and trained on the UFC fights in our database. (For the technical: it is a logistic regression, not a chatbot.) It compares the two fighters on 29 things in six groups: ratings, age, UFC experience, reach and height, striking, and grappling. Stats like strikes landed per minute use only the fights <em>before</em> the one being predicted, count recent fights more, and lean toward the division average when a fighter has little cage time.</p>
+<p>The model does not care which corner a fighter is in or who is the bigger name. It also cannot see injuries, camp changes, bad weight cuts or anything else that is not in the fight record. Each fight page shows what pushed the prediction, and which way.</p>
 
 {% if record %}
-<h2 id="testing">How it has done in testing</h2>
-<p>Before any forecast was published, the model was tested on past cards in order: for each year, it was fitted on earlier bouts only and then asked about that year’s bouts. The design was settled on the development period. The blind period was scored once, afterwards.</p>
+<h2 id="testing">How it did in testing</h2>
+<p>Before publishing anything, we tested the model on past cards in order: for each year, it learned only from earlier fights and then predicted that year’s. We built the model using the first period. The second period was a blind test, scored once at the end.</p>
 {% for w in record %}
 <h3>{{ w.title }}: {{ w.first|short_date }} to {{ w.last|short_date }}</h3>
 <div class="table-scroll"><table class="narrow">
-  <thead><tr><th>Forecaster</th><th class="num">Bouts</th><th class="num">Picked the winner</th><th class="num" title="Lower is better; a coin flip scores 0.693">Log loss</th></tr></thead>
+  <thead><tr><th>Who</th><th class="num">Fights</th><th class="num">Picked the winner</th><th class="num" title="Lower is better; a coin flip scores 0.693">Log loss</th></tr></thead>
   <tbody>
     {% for r in w.all_bouts %}<tr><td>{{ r.label }}</td><td class="num">{{ '{:,}'.format(r.n) }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td></tr>{% endfor %}
-    {% if w.priced %}<tr class="group"><td colspan="4" class="dim">Only bouts with a closing betting line</td></tr>
+    {% if w.priced %}<tr class="group"><td colspan="4" class="dim">Only fights where we have the betting odds</td></tr>
     {% for r in w.priced %}<tr><td>{{ r.label }}</td><td class="num">{{ '{:,}'.format(r.n) }}</td><td class="num">{{ '%.1f%%'|format(r.accuracy * 100) }}</td><td class="num">{{ '%.3f'|format(r.log_loss) }}</td></tr>{% endfor %}{% endif %}
   </tbody>
 </table></div>
 {% endfor %}
-<p><strong>The model does not beat the betting market.</strong> It is clearly better than a rating alone, and the closing line is clearly better than the model, in both periods. It is weakest on debutants, where it has almost nothing to go on, and it rarely gives anyone more than 85%, so it understates heavy favourites.</p>
-<p>Two cautions about the blind test. Our file of betting lines stops in March 2026, so the comparison with the market covers only the first 15 months of it. And the model did noticeably worse in the last eight months of the test than in the first fifteen, about as well as in development, so the blind figures above are probably a little flattering.</p>
+<p><strong>The model does not beat the betting market.</strong> It is clearly better than the ratings alone, and the betting odds are clearly better than the model, in both periods. It is weakest on UFC newcomers, where it has almost nothing to go on. It also rarely gives anyone more than 85%, so it undersells heavy favorites.</p>
+<p>Two warnings about the blind test. Our file of betting odds ends in March 2026, so the comparison with the market covers only the first 15 months. And the model did worse in the last eight months than in the first fifteen, about the same as in the first period, so the blind-test numbers above probably flatter it a little.</p>
 <h3>Does 70% mean 70%?</h3>
 <div class="pair cal">
 {% for w in record %}
   <figure>{{ charts[loop.index0] }}<figcaption>{{ w.title }}</figcaption></figure>
 {% endfor %}
 </div>
-<p class="note">Each dot is a group of test forecasts: across, the probability the model gave its favourite; up, how often that favourite won. Dots on the diagonal mean the probabilities can be taken at face value. Grey dots are groups of fewer than 20 bouts.</p>
-<p>These are tests on the past. The live record, on forecasts frozen before each card, is on the <a href="/scoreboard">scoreboard</a>, and it is the one that counts.</p>
+<p class="note">Each dot is a group of test predictions. Left to right: the chance the model gave its favorite. Bottom to top: how often that favorite won. Dots on the diagonal line mean the percentages can be trusted as they are. Grey dots are groups of fewer than 20 fights.</p>
+<p>All of that is the past. The live record, on picks locked in before each card, is on the <a href="/scoreboard">scoreboard</a>. That is the one that counts.</p>
 {% endif %}
 
 <h2 id="market">Market prices</h2>
-<p>Prices come from Polymarket, a prediction market where a contract on a fighter pays $1 if they win. The midpoint between the best bid and best offer is read as a probability. Early in fight week many books are nearly empty, so a price is treated as the market’s forecast only when the spread is at most 4 points and at least $1,000 has traded; otherwise it is shown greyed with an asterisk.</p>
+<p>Prices come from Polymarket, a prediction market where a share in a fighter pays $1 if they win. A share trading at 62 cents means the market gives that fighter about a 62% chance. Early in fight week very little money has traded, so we only count a price as the market’s pick when at least $1,000 has traded and the buy and sell prices are within 4 points of each other. Otherwise we grey it out and mark it with an asterisk.</p>
 
-<h2 id="ledger">The ledger</h2>
-<p>Forecasts are appended to a ledger before each card. Every entry carries a hash of the previous one, which makes the history tamper-evident: changing or deleting an old forecast would change every hash after it. Nothing is edited after the fact, and a forecast issued after 12:00 UTC on the day of an event does not count.</p>
+<h2 id="ledger">The record</h2>
+<p>Every pick is written to a permanent record before the card. Each entry is chained to the one before it with a digital fingerprint, so changing or deleting an old pick would break every entry after it, and anyone can check. Nothing gets edited afterwards. A pick made after 12:00 UTC on fight day does not count.</p>
 
-<h2 id="grading">Grading</h2>
-<p>After each card every forecaster, the market included, is scored on the same bouts: accuracy (how often the favoured side won), log loss and the Brier score (both reward being confident when right and punish being confident when wrong). Draws, no contests and cancelled bouts are left out for everyone.</p>
+<h2 id="grading">Scoring</h2>
+<p>After each card everyone, the market included, is scored on the same fights. Accuracy is how often the favored side won. Log loss and the Brier score measure how close the percentages were: both reward being confident and right, and punish being confident and wrong. Draws, no contests and cancelled fights are left out for everyone.</p>
 
 <h2 id="limits">What this is not</h2>
-<p>It is not betting advice and it does not beat the market; published models rarely do. The aim is narrower and checkable: honest probabilities, a permanent record, and a fair comparison.</p>
+<p>This is not betting advice, and the model does not beat the market. Published models rarely do. The goal is simpler: honest percentages, a record nobody can rewrite, and a fair comparison.</p>
 </article>
 {% endblock %}

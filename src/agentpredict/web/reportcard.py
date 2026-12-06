@@ -58,41 +58,43 @@ def tally(row: dict) -> str:
     return f"{_count(row['credit'])} of {row['bouts']}"
 
 
-def _bouts(n: int) -> str:
-    return "the one bout" if n == 1 else f"the {n} bouts"
+def _fights(n: int) -> str:
+    return "the one fight" if n == 1 else f"the {n} fights"
 
 
 def _sentences(body: dict) -> list[str]:
     rows = body["forecasters"]
     graded = sum(b["graded"] for b in body["bouts"])
     if not rows:
-        return ["No bout on this card could be graded: none of the bouts that were forecast "
+        return ["No fight on this card could be scored: none of the fights we had picks for "
                 "ended with a winner."]
     out = []
-    # Our own forecasters first, then the market: the page is about how we did.
+    # Our own model first, then the market: the page is about how we did.
     for row in sorted(rows, key=lambda r: (not r["forecaster"].startswith("model/"), r["forecaster"])):
-        label = _label(row["forecaster"])
-        scope = "" if row["bouts"] == graded else f" it forecast, out of {graded} decided on the card"
-        if row["bouts"] == 1:
+        label, n = _label(row["forecaster"]), row["bouts"]
+        if n == 1:
             verdict = "picked the winner" if row["credit"] == 1 else (
                 "missed the winner" if row["credit"] == 0 else "called it a coin flip")
-            out.append(f"{label} {verdict} in the one bout{scope or ' it forecast'}.")
+            where = "the one fight" if graded == 1 else f"the one fight it had a pick on, out of {graded}"
+            out.append(f"{label} {verdict} in {where}.")
+        elif n == graded:
+            out.append(f"{label} picked {_count(row['credit'])} of {n} winners.")
         else:
-            out.append(f"{label} picked {_count(row['credit'])} of {row['bouts']} winners{scope} "
-                       f"(log loss {row['log_loss']:.3f}).")
+            out.append(f"{label} had picks on {n} of the {graded} fights and got "
+                       f"{_count(row['credit'])} right.")
     for pair in body["head_to_head"]:
         first, second = _label(pair["first"]), _label(pair["second"])
         a, b = pair["first_log_loss"], pair["second_log_loss"]
-        where = f"On {_bouts(pair['bouts'])} both forecast"
+        where = f"On {_fights(pair['bouts'])} both picked"
         if abs(a - b) < 0.0005:
-            out.append(f"{where}, {first} and {second} scored the same.")
+            out.append(f"{where}, {first} and {second} were equally close.")
             continue
         better, worse = (first, second) if a < b else (second, first)
         closer = pair["first_closer"] if a < b else pair["second_closer"]
-        detail = "" if pair["bouts"] == 1 else f" and gave the winner the higher chance in {closer} of them"
-        out.append(f"{where}, {better} did better than {worse} "
-                   f"(log loss {min(a, b):.3f} against {max(a, b):.3f}){detail}.")
-    out.append("One card is a small sample: a few upsets decide it either way. "
+        detail = "" if pair["bouts"] == 1 else (
+            f": it gave the winner the better chance in {closer} of them")
+        out.append(f"{where}, {better} was closer than {worse}{detail}.")
+    out.append("One card does not prove much: a couple of upsets can swing it either way. "
                "The running record is on the scoreboard.")
     return out
 
@@ -100,7 +102,7 @@ def _sentences(body: dict) -> list[str]:
 def _column_labels(forecasters: list[str]) -> list[tuple[str, str]]:
     """Short table headings: 'Model' and 'Market' while there is one of each kind."""
     kinds = [name.partition("/")[0] for name in forecasters]
-    short = {"model": "Model", "market": "Market"}
+    short = {"model": "AI Model", "market": "Market"}
     return [(name, short[kind] if kinds.count(kind) == 1 and kind in short else _label(name))
             for name, kind in zip(forecasters, kinds, strict=True)]
 
@@ -145,5 +147,5 @@ _WON_BY = {"KO/TKO": "by knockout", "SUB": "by submission", "U-DEC": "by unanimo
 
 def miss_text(miss: Miss) -> str:
     how = _WON_BY.get(miss.method or "")
-    return (f"{miss.label} gave {miss.winner} {chance(miss.on_winner)} against {miss.loser}; "
-            f"{miss.winner} won{' ' + how if how else ''}.")
+    return (f"{miss.label} gave {miss.winner} a {chance(miss.on_winner)} chance against "
+            f"{miss.loser}. {miss.winner} won{' ' + how if how else ''}.")

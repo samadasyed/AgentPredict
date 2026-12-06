@@ -63,6 +63,7 @@ class Site:
                                autoescape=select_autoescape(["html", "xml"]),
                                trim_blocks=True, lstrip_blocks=True)
         self.env.filters.update(fmt.FILTERS)
+        self.env.filters["who"] = queries._label
         self.env.globals.update(
             site_name=SITE_NAME, divisions=DIVISIONS, prob_bar=charts.prob_bar, sparkline=charts.sparkline,
             prob_block=charts.prob_block, factor_bar=charts.factor_bar,

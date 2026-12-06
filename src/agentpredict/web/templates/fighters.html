@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% set section = 'fighters' %}
 {% block title %}UFC fighters: {{ letter|upper }} · {{ site_name }}{% endblock %}
-{% block description %}Every fighter with a UFC bout on record whose family name starts with {{ letter|upper }}: UFC record, last bout and next booking.{% endblock %}
+{% block description %}Every fighter who has fought in the UFC whose last name starts with {{ letter|upper }}: UFC record, last fight and next booking.{% endblock %}
 {% block canonical %}/fighters{% if letter != letters[0] %}?letter={{ letter|urlencode }}{% endif %}{% endblock %}
 {% block main %}
 <h1>Fighters</h1>
-<p class="meta">{{ '{:,}'.format(total) }} fighters with a UFC bout on record, by family name.</p>
-<nav class="pills" aria-label="Family name starts with">{% for l in letters %}<a href="/fighters?letter={{ l|urlencode }}"{% if l == letter %} aria-current="page"{% endif %}>{{ l|upper }}</a>{% endfor %}</nav>
+<p class="meta">{{ '{:,}'.format(total) }} fighters who have fought in the UFC, by last name.</p>
+<nav class="pills" aria-label="Last name starts with">{% for l in letters %}<a href="/fighters?letter={{ l|urlencode }}"{% if l == letter %} aria-current="page"{% endif %}>{{ l|upper }}</a>{% endfor %}</nav>
 <div class="table-scroll"><table>
-  <thead><tr><th>Fighter</th><th class="num" title="Wins, losses and draws in the UFC only">UFC record</th><th class="hide-s">Last fought</th><th>Next bout</th></tr></thead>
+  <thead><tr><th>Fighter</th><th class="num" title="Wins, losses and draws in the UFC only">UFC record</th><th class="hide-s">Last fought</th><th>Next fight</th></tr></thead>
   <tbody>{% for f in fighters %}
   <tr><td class="strong"><a href="/fighters/{{ f.slug }}">{{ f.name }}</a>{% if f.nickname %} <span class="dim hide-s">“{{ f.nickname }}”</span>{% endif %}</td><td class="num">{{ f.wins }}–{{ f.losses }}{% if f.draws %}–{{ f.draws }}{% endif %}{% if f.no_contests %} <span class="dim">({{ f.no_contests }} NC)</span>{% endif %}</td><td class="hide-s dim">{{ f.last_fought|short_date if f.last_fought else '–' }}</td><td>{% if f.next_bout %}{{ f.next_bout|short_date }}{% else %}<span class="dim">–</span>{% endif %}</td></tr>
   {% endfor %}</tbody>
 </table></div>
-<p class="note">Records count UFC bouts only. Looking for someone in particular? Use the search box.</p>
+<p class="note">Records count UFC fights only. Looking for someone? Use the search box.</p>
 {% endblock %}
