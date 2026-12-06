@@ -495,3 +495,27 @@ def test_pages_name_a_favicon_that_exists(client):
     assert 'rel="icon" href="/static/favicon.svg?v=' in client.get("/").text
     icon = client.get("/static/favicon.svg")
     assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_price_history_shows_as_a_chart_on_the_bout_and_a_sparkline_on_the_card(client, conn):
+    bout = "/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie"
+    assert 'id="trend"' not in client.get(bout).text                    # no series yet: no chart
+    assert "7-day trend" not in client.get("/").text
+
+    market_id, is_a = conn.execute("SELECT market_id, outcome0_is_a FROM markets").fetchone()
+    start = int(datetime(2026, 12, 1, tzinfo=UTC).timestamp())
+    with conn:
+        conn.executemany("INSERT INTO market_price_history (market_id, t, price0) VALUES (?, ?, ?)",
+                         [(market_id, start + i * 21600, 0.30 + i * 0.01) for i in range(20)])
+    freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 3, 15)
+
+    page = client.get(bout).text
+    assert 'id="trend"' in page and 'class="chart price-chart"' in page
+    last = 0.30 + 19 * 0.01
+    assert f"Polymarket <b>{round((last if is_a else 1 - last) * 100)}%</b>" in page
+    assert "Model v1 <b>81%</b>" in page and 'class="series model"' in page
+
+    home = client.get("/").text
+    assert "7-day trend" in home and home.count('class="spark"') == 1   # only the bout with a market
+    assert f'href="{bout}#trend"' in home
+    assert 'class="spark"' in client.get("/events/ufc-3-next-card").text
