@@ -445,3 +445,27 @@ def test_calendar_text_is_escaped_and_long_lines_folded():
     folded = feeds._fold("DESCRIPTION:" + "é" * 80)
     assert all(len(part.encode()) <= 75 for part in folded.split("\r\n"))
     assert folded.replace("\r\n ", "") == "DESCRIPTION:" + "é" * 80
+
+
+def test_home_leads_with_the_report_card_for_three_days_after_a_card(tmp_path, conn):
+    from agentpredict import grading
+
+    freeze(conn, "f3", "model/logistic-v1", 0.30, 2026, 8, 31, 9)       # Ali won: a miss
+    freeze(conn, "f3", "market/polymarket", 0.65, 2026, 8, 31, 10)
+    grading.grade_due(conn, now=datetime(2026, 9, 2, 12, tzinfo=UTC))
+
+    def home(on):
+        app = create_app(Settings(data_dir=tmp_path, user_agent="t"),
+                         base_url="https://example.test", today=lambda: on)
+        return TestClient(app).get("/").text
+
+    after = home(date(2026, 9, 3))
+    assert after.count("<h1") == 1
+    assert '<h1 id="graded"><a href="/events/ufc-2-middle-card/report">UFC 2: Middle Card</a></h1>' in after
+    assert after.index('id="graded"') < after.index('id="next"')        # grades first, next card below
+    assert "Polymarket picked the winner in the one bout it forecast." in after
+    assert "One card is a small sample" not in after                    # the closing line stays on the report
+    assert "Biggest miss:" in after and "Model logistic-v1" in after
+
+    later = home(date(2026, 9, 5))                                      # day four: next card leads again
+    assert 'id="graded"' not in later and '<h1 id="next">' in later
