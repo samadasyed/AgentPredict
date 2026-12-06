@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set section = 'fighters' %}
 {% import "macros.html" as ui %}
 {% block title %}{{ fighter.name }}: UFC record, rating and statistics · {{ site_name }}{% endblock %}
 {% block description %}{{ fighter.name }}{% if fighter.nickname %} (“{{ fighter.nickname }}”){% endif %}: UFC record {{ record }}, rating history, career statistics and every bout.{% endblock %}

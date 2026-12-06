@@ -192,6 +192,16 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
 
     # ── fighters ────────────────────────────────────────────────────────────
 
+    @app.get("/fighters", response_class=HTMLResponse)
+    def fighters(letter: str = ""):
+        with site.connect() as conn:
+            everyone = queries.fighter_index(conn)
+        letters = sorted({f.letter for f in everyone})
+        letter = letter.lower() if letter.lower() in letters else (letters[0] if letters else "a")
+        return site.render("fighters.html", letter=letter, letters=letters or ["a"],
+                           total=len(everyone), max_age=300,
+                           fighters=[f for f in everyone if f.letter == letter])
+
     @app.get("/fighters/{slug}", response_class=HTMLResponse)
     def fighter(request: Request, slug: str):
         with site.connect() as conn:
@@ -299,7 +309,9 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     @app.get("/sitemap.xml")
     def sitemap():
         with site.connect() as conn:
-            urls = ["/", "/events", "/scoreboard", "/methodology", "/about"]
+            urls = ["/", "/events", "/fighters", "/scoreboard", "/methodology", "/about"]
+            urls += [f"/fighters?letter={letter}" for letter in sorted(
+                {f.letter for f in queries.fighter_index(conn)} - {"#"})[1:]]
             urls += [f"/rankings/{fmt.slug_division(d)}" for d in DIVISIONS]
             urls += [f"/events/{r[0]}" for r in conn.execute(
                 "SELECT slug FROM events WHERE status <> 'cancelled' ORDER BY event_date DESC")]
