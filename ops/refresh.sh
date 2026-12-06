@@ -2,7 +2,8 @@
 # One unattended pass over the platform's data:
 #   check the ledger -> sync schedule and results -> add statistics for recent
 #   cards -> archive market prices -> rebuild ratings -> issue forecasts and
-#   append a checkpoint -> store report cards for finished cards -> daily backup.
+#   append a checkpoint -> write the notes that are due -> store report cards
+#   for finished cards -> daily backup.
 #
 # Safe to run by hand at any time; a second copy exits at once. Exit status is
 # 0 when every step worked, 1 when a sync or the forecast step failed (the
@@ -55,6 +56,11 @@ else
     echo "$forecast" | tail -n 20
     status=1
 fi
+
+# After the forecasts, so a note is written from the numbers just frozen. The
+# language model runs on this machine; when it cannot be used a template is
+# stored instead, so this step fails only if our own code does.
+step "analysis" "$ap" analyze
 
 step "report cards" "$ap" grade
 

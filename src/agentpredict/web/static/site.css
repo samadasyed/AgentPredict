@@ -183,6 +183,20 @@ table.factor-table td { vertical-align: middle; }
 .fc-label { display: flex; flex-direction: column; line-height: 1.25; font-size: 14px; }
 .fc-label span { font-size: 12px; }
 
+/* written notes */
+.analysis { max-width: 720px; }
+.analysis article + article { border-top: 1px solid var(--rule); margin-top: 22px; }
+.analysis h3 { font-size: 15px; font-weight: 650; margin: 18px 0 6px; }
+.analysis h3 .dim { font-size: 13px; font-weight: 400; margin-left: 6px; }
+.analysis .written { font-size: 16px; line-height: 1.6; max-width: 68ch; margin: 0 0 10px; }
+.analysis h4 { font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 14px 0 4px; }
+ul.evidence { margin: 0; padding-left: 18px; font-size: 14px; }
+ul.evidence li { margin-bottom: 3px; }
+.latest-analysis { max-width: 820px; margin-bottom: 8px; }
+.latest-analysis .eyebrow { margin-top: 36px; }
+.latest-analysis li .dim { font-size: 13px; margin-left: 6px; }
+.latest-analysis .first { color: var(--ink-2); font-size: 14px; }
+
 /* tiles */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 20px 0 8px;
          border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule); }

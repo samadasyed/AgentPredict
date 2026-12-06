@@ -51,6 +51,21 @@
 </section>
 {% endif %}
 
+{% if analyses %}
+<section class="analysis" aria-labelledby="ai">
+  <h2 id="ai">AI analysis</h2>
+  {% for n in analyses %}
+  <article>
+    <h3>{{ n.heading }} <span class="dim">{{ n.note.created_at|utc_time }}</span></h3>
+    {% for p in n.paragraphs %}<p class="written">{{ p }}</p>{% endfor %}
+    <p class="note">{{ n.written_by }}, from the numbers on this page as they stood at {{ n.note.created_at|utc_time }}. It does not set the forecast: the win probability comes from the statistical model alone. <a href="/methodology#analysis">How these notes are made</a></p>
+    <h4>Evidence</h4>
+    <ul class="evidence">{% for fact in n.evidence %}<li>{{ fact }}</li>{% endfor %}</ul>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
 {% if factors %}
 {% set scale = [0.8, factors[0].log_odds|abs]|max %}
 <section class="factors" aria-labelledby="why">

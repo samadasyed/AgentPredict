@@ -23,7 +23,7 @@ from agentpredict import db, grading
 from agentpredict.config import Settings, load_settings
 from agentpredict.evaluation import metrics
 
-from . import charts, feeds, fmt, queries, reportcard
+from . import analysis, charts, feeds, fmt, queries, reportcard
 from .ratings import Ratings
 
 HERE = Path(__file__).parent
@@ -140,7 +140,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             return site.render(
                 "home.html", event=event, card=card, last_event=recent[0] if recent else None,
                 trends=trends_for(conn, card),
-                report=report,
+                report=report, analyses=analysis.latest(conn),
                 results=results, upcoming=queries.upcoming_events(conn, today),
                 ledger=queries.ledger_summary(conn), counts=queries.counts(conn),
                 jsonld=_event_jsonld(site, event, card) if event else None)
@@ -209,8 +209,10 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                 conn, line.fight_id, line.event_date)
             price_chart = charts.price_chart(market_line, model_line, name_a=line.a_name,
                                              model_label=model_label)
+            written = [] if line.status == "cancelled" else analysis.for_bout(
+                conn, line.fight_id, line.a_id, line.b_id)
             return site.render("bout.html", bout=line, corners=corners, snapshot=snapshot,
-                               price_chart=price_chart,
+                               price_chart=price_chart, analyses=written,
                                meetings=queries.previous_meetings(conn, ratings, line),
                                factors=queries.model_factors(conn, line.row),
                                ledger=[f for f in line.forecasts if f.frozen])
