@@ -1,0 +1,86 @@
+{
+ "model": "qwen3.5:9b",
+ "tag": "pp0-think",
+ "options": {
+  "num_ctx": 4096,
+  "presence_penalty": 0
+ },
+ "think": true,
+ "started": "2026-12-06T01:12:52",
+ "model_info": {
+  "details": {
+   "parent_model": "model.gguf",
+   "format": "gguf",
+   "family": "qwen35",
+   "families": [
+    "qwen35"
+   ],
+   "parameter_size": "9.0B",
+   "quantization_level": "Q4_K_M"
+  },
+  "capabilities": [
+   "completion",
+   "vision",
+   "tools",
+   "thinking"
+  ]
+ },
+ "rows": [
+  {
+   "workload": "w1",
+   "item": "fx-makhachev",
+   "seed": 11,
+   "total_s": 285.235,
+   "load_s": 0.706,
+   "prompt_tokens": 1158,
+   "prompt_eval_s": 11.664,
+   "prompt_tps": 99.28,
+   "output_tokens": 2500,
+   "eval_s": 272.717,
+   "gen_tps": 9.17,
+   "done_reason": "length",
+   "thinking_chars": 8988,
+   "wall_s": 285.237,
+   "samples": 274,
+   "gpu_util_avg_pct": 96.7,
+   "gpu_mem_max_mib": 6353.0,
+   "gpu_power_avg_w": 100.0,
+   "gpu_power_max_w": 104.07,
+   "cpu_util_avg_pct": 7.0,
+   "runner_cpu_cores_avg": 1.0,
+   "runner_rss_max_mib": 1250.0,
+   "words": 0,
+   "length_ok": false,
+   "markdown": false,
+   "numbers_stated": 0,
+   "numbers_ungrounded": [],
+   "numbers_derived": [],
+   "output": ""
+  }
+ ],
+ "load": {
+  "total_s": 6.013,
+  "load_s": 4.81,
+  "prompt_tokens": 19,
+  "prompt_eval_s": 1.095,
+  "prompt_tps": 17.35,
+  "output_tokens": 2,
+  "eval_s": 0.104,
+  "gen_tps": 19.27,
+  "done_reason": "stop",
+  "size_gb": 5.05,
+  "size_vram_gb": 5.05,
+  "gpu_fraction": 1.0,
+  "context_length": 4096,
+  "samples": 5,
+  "gpu_util_avg_pct": 51.6,
+  "gpu_mem_max_mib": 6353.0,
+  "gpu_power_avg_w": 46.5,
+  "gpu_power_max_w": 79.31,
+  "cpu_util_avg_pct": 7.2,
+  "runner_cpu_cores_avg": 0.68,
+  "runner_rss_max_mib": 5686.0
+ },
+ "prompt_variant": null,
+ "note": "Run stopped after the first item: with thinking enabled the model spent the entire 2,500-token budget (285 s) reasoning and produced no report. Not viable inside a 4,096-token context on this hardware."
+}
