@@ -19,7 +19,8 @@ Two systems live side by side until cutover:
 
 Production = seven rootless-podman containers named `ap-*` plus a Cloudflare
 tunnel. **Never stop, restart, rebuild, or deploy them without the owner's
-explicit approval** — `scripts/deploy.sh` is the only path to prod and it is
+explicit approval** — `scripts/deploy.sh` (legacy) and the switch scripts in
+`ops/web/` (v2, see `ops/README.md`) are the only paths to prod and both are
 approval-gated. Other projects on this server (`~/AutoGetCracked*`,
 `~/StudyLoop`, `/srv/studyloop`) are out of bounds.
 

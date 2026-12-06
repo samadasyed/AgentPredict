@@ -140,7 +140,10 @@ its branch can be removed.
    morning after the card, open `/events/ufc-335-oliveira-vs-lopes/report`
    (`ap serve`) and check it against the results and the scoreboard: this
    is the first real report card, built so far only on made-up results.
-2. Production packaging (roadmap 8). **No deploy without approval.**
+2. Production switch: packaged and rehearsed (`ops/web/`). When the owner
+   says yes: `ops/web/build.sh`, look at `ops/web/preview.sh start`, then
+   `ops/web/cutover.sh --yes-switch-production`. **Not before.** After it,
+   site changes go live through `ops/web/release.sh`.
 3. What is left of roadmap 7.
 4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
    booked fighters have no height, reach or birth date.
@@ -170,7 +173,9 @@ availability over the retained logs. Not being patched; v2 replaces it.
 ## Pending approvals (ask the owner; do not act without a yes)
 
 1. (Done: pushed and merged.)
-2. Production cutover v1 → v2 when v2 is ready.
+2. Production cutover v1 → v2: v2 is ready and the switch is scripted
+   (asked 2026-12-06; waiting for a yes). Stopping the other legacy
+   containers afterwards is a second, separate yes.
 3. (Decided 2026-12-06: third-party mirror, D-014. Look at the licensing
    again before the site charges anyone.)
 4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the

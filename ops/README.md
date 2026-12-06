@@ -1,7 +1,9 @@
 # Operations (v2 platform)
 
-How the v2 data stays current without anyone watching it. Nothing here touches
-the legacy `ap-*` containers or serves anything publicly.
+How the v2 data stays current without anyone watching it, and how the v2
+site is put on the public address. The timers touch nothing that is live.
+The scripts in `ops/web/` that do are marked below and need the owner's
+approval each time.
 
 ## The refresh pass
 
@@ -68,6 +70,53 @@ journalctl --user -u agentpredict-refresh.service -n 50
 systemctl --user start agentpredict-refresh.service    # run one pass now
 ops/uninstall-timer.sh                                 # stop and remove
 ```
+
+## The website (`ops/web/`)
+
+The site runs as one container built from this repository. It reads the
+database the timers keep current and writes nothing.
+
+| Script | What it does | Touches the live site |
+|---|---|---|
+| `build.sh` | Builds the image from the working tree (locked dependency versions) and tags it `candidate` | no |
+| `preview.sh start\|stop` | Runs the candidate on `127.0.0.1:8611` only | no |
+| `cutover.sh` | The first switch: stops the legacy `ap-dash` container (kept, not removed) and starts `ap-web` answering to the same name | **yes** |
+| `release.sh` | Later updates: replaces `ap-web` with a new image; starts the previous image again if the new one does not answer | **yes** |
+| `rollback.sh` | Removes `ap-web` and starts `ap-dash` again | **yes** |
+
+The three that touch the live site only describe what they would do unless
+given `--yes-switch-production`. **Run them with that flag only when the
+owner has said so.**
+
+Why no change at Cloudflare is needed: the tunnel sends
+`agentpredictmma.com` to `http://ap-dash:80` on the container network
+`agentpredict_net`. `ap-web` joins that network with the alias `ap-dash`
+once the legacy container of that name is stopped.
+
+`cutover.sh` checks the image on that network before changing anything,
+then after the switch checks that the name answers as the v2 site inside
+the network and at the public address. If either check fails it removes
+`ap-web` and starts `ap-dash` again by itself. The whole sequence (a failed
+switch backing out, a good switch, a release, a rollback) was rehearsed on
+2026-12-06 on a throwaway network with stand-in containers
+(`AP_OLD`, `AP_NEW`, `AP_NET`, `AP_ALIAS`, `AP_TUNNEL=`, `AP_PUBLIC_URL=`
+select them); what a rehearsal cannot show is the tunnel itself picking up
+the new address, which is what the public check after the switch is for.
+
+How the container is run: read-only root filesystem, every capability
+dropped but binding port 80, no new privileges, logs capped at 10 MB, port
+published on `127.0.0.1:8610` only. The data directory is mounted writable
+because SQLite in WAL mode must be able to create its `-shm` file beside
+the database; the site opens the database read-only. SELinux labelling is
+off for this one container so that the data directory does not have to be
+relabelled. The legacy container's restart policy is set to `no` at the
+switch (a reboot would otherwise start both) and back to `always` by a
+rollback. The other legacy containers are left running; nothing reaches
+them once `ap-dash` is stopped, and stopping them is a separate decision.
+
+After the switch, a change to the site is live only after
+`ops/web/build.sh && ops/web/release.sh --yes-switch-production`. The
+timers run from the working tree as before.
 
 ## Backups and restore
 
