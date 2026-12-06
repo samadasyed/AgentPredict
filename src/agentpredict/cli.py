@@ -98,6 +98,9 @@ def _cmd_sync_prices(args: argparse.Namespace) -> int:
     settings = load_settings()
     conn = db.connect(settings.db_path)
     db.migrate(conn)
+    if args.near_card_only and not history.card_is_near(conn):
+        print(json.dumps({"skipped": "no card within a day"}))
+        return 0
     fetcher = Fetcher(conn, RawStore(settings.raw_dir), user_agent=settings.user_agent)
     report = history.sync_price_history(conn, fetcher)
     print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
@@ -322,9 +325,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="reuse a listing fetched within this many minutes (default 5)")
     p.set_defaults(func=_cmd_sync_markets)
 
-    sub.add_parser(
-        "sync-prices", help="copy the price series of every open market matched to a bout"
-    ).set_defaults(func=_cmd_sync_prices)
+    p = sub.add_parser(
+        "sync-prices", help="copy the price series of every open market matched to a bout")
+    p.add_argument("--near-card-only", action="store_true",
+                   help="do nothing unless a card is within a day (for the ten-minute timer)")
+    p.set_defaults(func=_cmd_sync_prices)
 
     p = sub.add_parser(
         "forecast", help="append new or changed forecasts for upcoming bouts to the ledger")

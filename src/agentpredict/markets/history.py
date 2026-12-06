@@ -16,7 +16,8 @@ from agentpredict.fetch import Fetcher, FetchError
 from agentpredict.markets import polymarket
 from agentpredict.markets.archive import VENUE
 
-__all__ = ["HistoryReport", "PricePoint", "sync_price_history", "series", "FIRST_WINDOW"]
+__all__ = ["HistoryReport", "PricePoint", "sync_price_history", "series", "card_is_near",
+           "FIRST_WINDOW"]
 
 FIRST_WINDOW = timedelta(days=13)        # the venue refuses windows much over two weeks
 _AFTER_CLOSE = timedelta(days=2)         # keep reading this long after a market closes
@@ -36,6 +37,16 @@ class HistoryReport:
 class PricePoint:
     at: datetime
     prob_a: float                        # the market's price for the bout's fighter A
+
+
+def card_is_near(conn: sqlite3.Connection, *, now: datetime | None = None) -> bool:
+    """True from the day before a card to the day after it (UTC dates): weigh-ins, fight
+    night and the hours after, which is when prices move and are worth reading often."""
+    today = (now or datetime.now(UTC)).date()
+    return conn.execute(
+        "SELECT 1 FROM events WHERE event_date BETWEEN ? AND ? LIMIT 1",
+        ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=1)).isoformat()),
+    ).fetchone() is not None
 
 
 def sync_price_history(conn: sqlite3.Connection, fetcher: Fetcher, *,

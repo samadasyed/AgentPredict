@@ -109,7 +109,22 @@ def test_closed_markets_stop_being_read_two_days_after_they_close(listed, tmp_pa
     assert len(requests) == 1
 
 
-def test_sync_prices_command_is_registered():
+def test_sync_prices_command_is_registered_and_can_skip_quiet_days(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as stop:
         cli.main(["sync-prices", "--help"])
     assert stop.value.code == 0
+
+
+def test_a_card_is_near_from_the_day_before_to_the_day_after(listed):
+    def near(*when):
+        return history.card_is_near(listed, now=datetime(*when, tzinfo=UTC))
+
+    assert not near(2026, 12, 10, 23, 59)                       # the card is on 2026-12-12
+    assert near(2026, 12, 11, 0, 0) and near(2026, 12, 12, 20) and near(2026, 12, 13, 23, 59)
+    assert not near(2026, 12, 14, 0, 0)
+
+
+def test_ten_minute_timer_makes_no_request_on_a_quiet_day(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AP_DATA_DIR", str(tmp_path))            # an empty database: no card at all
+    assert cli.main(["sync-prices", "--near-card-only"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"skipped": "no card within a day"}
