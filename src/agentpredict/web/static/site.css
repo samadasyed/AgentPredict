@@ -60,6 +60,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-vis
              border-bottom: 2px solid transparent; }
 .topbar nav a:hover, .topbar nav a[aria-current] { color: var(--ink); border-bottom-color: var(--ink); }
 .search { margin-left: auto; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+             margin-left: -14px; padding: 0; border: 1px solid var(--rule); border-radius: 50%;
+             background: none; color: var(--ink-2); cursor: pointer; }
+.theme-btn[hidden] { display: none; }
+.theme-btn:hover { color: var(--ink); border-color: var(--rule-2); }
+.theme-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-btn .moon, :root[data-theme="dark"] .theme-btn .sun { display: none; }
+:root[data-theme="dark"] .theme-btn .moon { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .theme-btn .sun { display: none; }
+  :root:where(:not([data-theme="light"])) .theme-btn .moon { display: block; }
+}
 .search input { font: inherit; font-size: 14px; color: inherit; background: var(--wash); width: 230px;
                 border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; }
 .search input::placeholder { color: var(--ink-3); }
@@ -210,7 +222,8 @@ table.factor-table td { vertical-align: middle; }
                   stroke-linecap: round; }
 .spark circle { fill: var(--ink); }
 td.tr a { display: block; }
-.live-status { color: var(--ink-3); white-space: nowrap; }
+.live-status { color: var(--ink-3); white-space: nowrap; display: inline-block; }
+.note .live-status { margin-left: 6px; }
 .live-status::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
                        background: var(--ink-3); margin: 0 6px 1px 0; }
 td.tr.thin .spark { opacity: 0.55; }
@@ -230,8 +243,11 @@ td.tr.thin .spark { opacity: 0.55; }
   body { font-size: 15px; }
   .wrap { padding: 0 14px; }
   .topbar { gap: 6px 18px; padding-top: 10px; padding-bottom: 10px; }
-  .topbar nav { order: 3; width: 100%; gap: 18px; }
-  .search input { width: 150px; }
+  .topbar nav { order: 3; width: 100%; gap: 8px; justify-content: space-between; }
+  .topbar nav a { white-space: nowrap; }
+  .theme-btn { margin-left: 0; }
+  .search { flex: 1 1 0; min-width: 0; }
+  .search input { width: 100%; }
   h1 { font-size: 24px; } .lede { font-size: 16px; margin-bottom: 22px; }
   .split, .pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hide-s { display: none; }

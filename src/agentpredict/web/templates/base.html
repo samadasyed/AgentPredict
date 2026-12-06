@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ site_name }}{% endblock %}</title>
-<meta name="description" content="{% block description %}Frozen UFC fight forecasts beside prediction-market prices, graded in public after every card.{% endblock %}">
+<meta name="description" content="{% block description %}UFC fight predictions next to the betting market’s, locked in before every card and scored in public after.{% endblock %}">
 {% if noindex %}<meta name="robots" content="noindex">{% endif %}
 <link rel="canonical" href="{{ base_url }}{% block canonical %}{{ canonical or '' }}{% endblock %}">
 <meta name="color-scheme" content="light dark">
@@ -25,12 +25,16 @@
       <a href="/fighters"{% if section == 'fighters' %} aria-current="page"{% endif %}>Fighters</a>
       <a href="/rankings"{% if section == 'rankings' %} aria-current="page"{% endif %}>Ratings</a>
       <a href="/scoreboard"{% if section == 'scoreboard' %} aria-current="page"{% endif %}>Scoreboard</a>
-      <a href="/methodology"{% if section == 'methodology' %} aria-current="page"{% endif %}>Method</a>
+      <a href="/methodology"{% if section == 'methodology' %} aria-current="page"{% endif %}>How it works</a>
     </nav>
     <form class="search" action="/search" role="search">
       <label class="sr" for="q">Search fighters and events</label>
       <input id="q" name="q" type="search" placeholder="Search fighters, events" value="{{ q or '' }}" autocomplete="off">
     </form>
+    <button type="button" class="theme-btn" id="theme-toggle" title="Switch between light and dark" aria-label="Switch between light and dark theme" hidden>
+      <svg class="sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.2 14.3A8.5 8.5 0 0 1 9.7 3.8a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+    </button>
   </div>
 </header>
 <main id="main" class="wrap"{% if live %} data-live="60"{% endif %}>
@@ -38,9 +42,8 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>Forecasts are information, not betting advice, and nothing here is a guarantee. Prediction markets and sportsbooks are for adults only where legal. If gambling is a problem for you, call 1-800-GAMBLER.</p>
-    <p>Schedule and results from <a href="https://en.wikipedia.org/wiki/List_of_UFC_events">Wikipedia</a> (CC BY-SA 4.0). Fight statistics compiled by <a href="https://github.com/jadevit/fight-canon-db">fight-canon-db</a>. Market prices from <a href="https://polymarket.com">Polymarket</a>. Not affiliated with the UFC. <a href="/methodology">How this works</a> · <a href="/about">About</a></p>
-    <p><button type="button" class="link" id="theme-toggle" hidden>Switch theme</button></p>
+    <p>Forecasts are information, not betting advice, and nothing here is a guarantee. Prediction markets and sportsbooks are for adults only where legal. Gambling is dumb, don't do it. Just look at this website for fun and information. If gambling is a problem for you, call 1-800-GAMBLER.</p>
+    <p>Schedule and results from <a href="https://en.wikipedia.org/wiki/List_of_UFC_events">Wikipedia</a> (CC BY-SA 4.0). Fight statistics compiled by <a href="https://github.com/jadevit/fight-canon-db">fight-canon-db</a>. Market prices from <a href="https://polymarket.com">Polymarket</a>. Not affiliated with the UFC. <a href="/methodology">How it works</a> · <a href="/about">About</a></p>
   </div>
 </footer>
 </body>
