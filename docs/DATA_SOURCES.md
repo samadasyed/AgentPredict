@@ -14,12 +14,13 @@ strike and takedown statistics) now sits behind a JavaScript "proof-of-work"
 wall (a puzzle a browser must solve before the page loads), and ufc.com, ESPN,
 Sherdog, Tapology and MMA Decisions prohibit scraping or reuse. Our policy is
 not to break terms of use and not to get around anti-bot controls, so we use
-none of them. Today the v2 database is built from four sources: a third-party
-CSV copy of ufcstats data for history (development only), Wikipedia for the
-schedule and results, Polymarket for live market prices, and a Kaggle file for
-historical sportsbook odds. Nothing is paid for. One question is open and
-belongs to the owner: where statistics for *new* fights come from, because the
-only free supply is other people's scrapes of the walled site.
+none of them. Today the v2 database is built from five sources: a third-party
+CSV copy of ufcstats data for history, Wikipedia for the schedule and
+results, a third-party mirror for the statistics of new fights, Polymarket
+for live market prices, and a Kaggle file for historical sportsbook odds.
+Nothing is paid for. The only free supply of statistics is other people's
+copies of the walled site's figures; the owner accepted that for a free
+site on 2026-12-06, to be looked at again before anyone is charged.
 
 ## Every source considered
 
@@ -32,7 +33,7 @@ not yet scheduled.
 | Source | Provides | Cost | Terms | Decision |
 |---|---|---|---|---|
 | Greco1899 `scrape_ufc_stats` CSVs (GitHub) | UFC fights 1994-03-11 to 2026-11-21 with per-round stats; no UFC 1; fighters identified by name only | $0 | Unclear: repository is GPL-3.0, but the data is a scrape of ufcstats.com | **In use**, development bootstrap only; ongoing use needs owner decision |
-| fight-canon-db (GitHub release) | 374,492 professional fights from 1963; 9,031 UFC fights, 9,009 with per-round stats; per-round judges' scorecards; stable IDs | $0 | Unclear: MIT covers its code and compilation only; its scraper solves the ufcstats wall and reads MMA Decisions against that site's robots.txt | On disk, not loaded; **needs owner decision** |
+| fight-canon-db (GitHub release) | 374,492 professional fights from 1963; 9,031 UFC fights, 9,009 with per-round stats; per-round judges' scorecards; stable IDs | $0 | Unclear: MIT covers its code and compilation only; its scraper solves the ufcstats wall and reads MMA Decisions against that site's robots.txt | **In use** for statistics of new bouts and fighter measurements, through its per-event JSON files (D-014). The full database is on disk and not loaded |
 | English Wikipedia | Every UFC event, cards, winner/method/round/time, replacements with citations; no stats, no referee | $0 | Permitted: CC BY-SA 4.0, commercial use allowed with attribution and share-alike | **In use** |
 | Wikidata | Fighter identity links to other sites' IDs, date of birth, citizenship, birthplace (4,805 MMA fighters) | $0 | Permitted: CC0 (no conditions) | Planned |
 | ufcstats.com | Origin of UFC per-round statistics | $0 | Prohibited: anti-bot wall; its terms link to ufc.com's, which ban robots | Rejected |
@@ -88,8 +89,9 @@ requests out, caches, and records where every document came from.
 
 1. **Historical fights and per-round statistics: the Greco1899 CSV files**, a
    copy on disk at `data/external/greco1899_scrape_ufc_stats/`, loaded with
-   `ap ingest-csv` (9,013 fights). This is a **development bootstrap only**.
-   We fetch nothing from ufcstats.com and decided not to solve its wall.
+   `ap ingest-csv` (9,013 fights, through 2026-11-21). We fetch nothing from
+   ufcstats.com and decided not to solve its wall. Statistics for later
+   fights come from a mirror: see "Statistics for new fights" below.
 2. **Schedule, cards, replacements, cancellations and results: English
    Wikipedia**, read by `agentpredict.ingest.schedule_sync`
    (`ap sync-schedule`). It reads the ordinary article pages, which
@@ -107,50 +109,49 @@ requests out, caches, and records where every document came from.
 Also on disk but not loaded: fight-canon-db, the Kotliar and jansen88 odds
 files, and the Kaggle rankings history.
 
-## Open decision for the owner: statistics for new fights
+## Statistics for new fights (decided 2026-12-06)
 
-History up to 2026-11-21 is on disk. The question is what supplies strike,
-takedown and control-time figures for fights after that, and whether the
-bootstrap history may be used on the production site at all.
+History up to 2026-11-21 came from the bootstrap file. The owner chose a
+third-party mirror for everything after it (`DECISIONS.md` D-014). The
+three options that were on the table:
 
-| | 1. Third-party mirrors | 2. Clean-only | 3. Pay BALLDONTLIE |
+| | 1. Third-party mirrors (**chosen**) | 2. Clean-only | 3. Pay BALLDONTLIE |
 |---|---|---|---|
 | Sources | Greco1899 CSVs and/or fight-canon-db | Wikipedia + Wikidata (+ Nevada PDFs as a check) | BALLDONTLIE API |
 | Cash cost | $0 | $0 | $9.99 or $39.99 per month |
 | Per-round stats | Yes | **No** | **No**: one row per fighter per fight |
-| Per-fight stat totals | Yes | **No** | Only at $39.99 ("GOAT"); the $9.99 tier ("ALL-STAR") adds fights and rankings but no stats |
-| Results, records | Yes | Yes | Yes |
-| Terms position | We never touch the walled site, but we consume data collected by someone who did | Clean | Clear vendor licence, including the right to keep data after cancelling; vendor does not clear third-party rights |
+| Per-fight stat totals | Yes | **No** | Only at $39.99 ("GOAT") |
+| Terms position | We never touch the walled site, but we consume data collected by someone who did | Clean | Clear vendor licence; vendor does not clear third-party rights |
 | Main risk | Supply: either mirror can stop at any time | Model and site lose all strike and takedown data for new fights | Historical depth is not stated and could not be tested without a paid key |
 
-Detail the table cannot hold:
+**How it runs.** `ap sync-stats` (`agentpredict.ingest.stats_sync`), once an
+hour inside the refresh pass:
 
-- **Greco1899** is GPL-3.0, identifies fighters by name only, and its scraper
-  has no handling for the wall. Its last refresh was 2026-11-22; whether it
-  still updates is unknown.
-- **fight-canon-db** is MIT-licensed, has proper IDs, scorecards and a daily
-  build, and agreed with the Greco files on all but 22 of 933,240 compared
-  values. But its scraper gets around the ufcstats wall, the project is ten
-  weeks old with one maintainer, and the report rates the chance it stops
-  within a year as medium to high.
-- **BALLDONTLIE** has four tiers: Free ($0, 5 requests/minute: leagues,
-  events, fighters); ALL-STAR ($9.99/month or $95.90/year, 60/minute: plus
-  fights and rankings); GOAT ($39.99/month or $383.90/year, 600/minute: plus
-  fight statistics and betting odds); ALL-ACCESS ($299.99/month, every
-  league the vendor covers). Because data may be kept after cancelling, one month of GOAT would
-  buy a one-off pull. A 7-day GOAT trial exists (payment method required).
-- A fourth route, the UFC's own live-stats feed, is the best technically and
-  is not on the table: ufc.com's terms forbid automated access. It would need
-  UFC's permission or the owner's explicit acceptance of that risk.
+- It reads fight-canon-db's published JSON files (`db.fightcanon.com/v1/`),
+  one small file per card, through the same polite fetcher as everything
+  else. It does not download the 185 MB database.
+- It asks only about cards from the last 21 days (the counts arrive late and
+  are corrected for about three weeks), older cards of the past year that
+  still lack statistics, and the last card of a booked fighter whose
+  measurements are missing.
+- It never creates a bout, an event or a fighter. Wikipedia owns the
+  schedule and results; the mirror adds per-round statistics, the referee,
+  and a fighter's birth date, height, reach and stance where we have none.
+  A disagreement about a result or a birth date goes to
+  `data_discrepancies`.
+- Statistics are accepted only when both fighters have a row for every
+  round the bout lasted. The mirror rebuilds while cards are in progress
+  and can publish a bout with its early rounds only.
+- `fight_stat_sources` records which source and which raw document supplied
+  each bout's statistics, so one supplier's rows can be found and removed.
 
-**What the research recommends.** The fight-data report recommends option 1
-with fight-canon-db as the main feed, verified against Greco and Wikipedia,
-*on the stated assumption* that using a third party's published scrape is
-inside our "no terms violations" line. It leaves that judgement to the owner.
-If the owner's answer is no, the report's fallback is option 2 plus a single
-month of GOAT for stat totals. It advises against paying $39.99 a month as the
-foundation, since GOAT has neither per-round data nor scorecards. How much the
-model's accuracy depends on per-round statistics has not been measured yet.
+**Limits.** The mirror is ten weeks old with one maintainer; if it stops,
+the pass reports the bouts still waiting and nothing else breaks. A fighter
+who has never fought in the UFC is unknown to this pass, so debutants'
+measurements still come only from Wikipedia. Greco1899 had not refreshed
+since 2026-11-22 when this was written; it remains the second supply of the
+same figures if it resumes. **The licensing position must be looked at
+again before the site charges anyone** (D-014).
 
 ## Attribution and licence obligations on the site
 
@@ -180,7 +181,8 @@ model's accuracy depends on per-round statistics has not been measured yet.
 | Polymarket `gameStartTime` can be hours early and is identical for every bout on a card | Stored but not trusted. Markets are matched to bouts by fighter names within a day either side. It must not be used to define the closing price. |
 | Cancelled, drawn and no-contest bouts settle "50-50" on Polymarket | Recorded as a split resolution, not a result. They must be excluded when grading forecasts (grading job not yet built). |
 | Kaggle odds: about 240 rows lack a price (218 in 2023 and 2024), file ends 2026-03-28, 26 rows have an implausible bookmaker margin, dates can be a day off, and its ready-made fighter features may leak future information | Take only names, date, odds and outcome; drop the implausible rows; match with a one-to-two-day tolerance. These are the report's rules; the loader is still being written. |
-| ufcstats revises statistics for about three weeks after an event | Not handled: the Greco files are a single reading. The differences the report found were 1 to 7 seconds of control time in four fights. |
+| ufcstats revises statistics for about three weeks after an event | `ap sync-stats` re-reads every card of the last 21 days and replaces a bout's statistics when they change. Cards loaded from the bootstrap file before that window are a single reading; the differences the report found were 1 to 7 seconds of control time in four fights. |
+| The statistics mirror rebuilds during cards and can publish a bout with only its early rounds | Statistics are taken only when both fighters have every round the bout lasted; otherwise the bout waits for the next reading. |
 | Birth dates differ between sources for about 9% of fighters | The first source's value is kept and the conflict goes to `data_discrepancies`. |
 
 ## Planned and later sources
