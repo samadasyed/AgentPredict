@@ -12,16 +12,17 @@ scaled viewBox, so text stays the same size on a phone as on a desktop.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from markupsafe import Markup, escape
 
 from .fmt import pct
 
 __all__ = ["prob_bar", "prob_block", "factor_bar", "rating_chart", "calibration_chart",
-           "RatingMark"]
+           "price_chart", "sparkline", "hourly", "RatingMark"]
 
 
 def _share(prob_a: float) -> float:
@@ -159,6 +160,140 @@ def rating_chart(marks: Sequence[RatingMark], *, start: float, today: date) -> M
     data = escape(json.dumps(hover, ensure_ascii=False))
     return Markup(f'<div class="chart-wrap" data-hover="{data}" tabindex="0">{"".join(out)}'
                   '<div class="tooltip" hidden></div></div>')
+
+
+# ── market price over time ───────────────────────────────────────────────────
+
+
+def hourly(points: Sequence[tuple[datetime, float]]) -> list[tuple[datetime, float]]:
+    """The last point of each hour: enough for a line a few hundred pixels wide."""
+    kept: dict[datetime, tuple[datetime, float]] = {}
+    for at, value in points:
+        kept[at.replace(minute=0, second=0, microsecond=0)] = (at, value)
+    return [kept[hour] for hour in sorted(kept)]
+
+
+def _when(at: datetime) -> str:
+    return f"{at:%b} {at.day}, {at:%H:%M} UTC"
+
+
+def price_chart(market: Sequence[tuple[datetime, float]], model: Sequence[tuple[datetime, float]],
+                *, name_a: str, market_label: str = "Polymarket", model_label: str = "Model",
+                end: datetime | None = None) -> Markup:
+    """Fighter A's chance over time: the market's price as a line, the model's forecast as
+    dashed steps (it holds until it is re-issued). Both are read off the same axis."""
+    market = hourly(market)
+    if len(market) < 2:
+        return Markup("")
+    height, top, bottom, plot_w = 230, 12, 26, 97.0     # px, px, px, % of width
+    plot_h = height - top - bottom
+    first = market[0][0]
+    last = max(end or market[-1][0], market[-1][0])
+    span = max(1.0, (last - first).total_seconds())
+    model = [(max(at, first), value) for at, value in model if at <= last]
+
+    values = [v for _, v in market] + [v for _, v in model] + [0.5]
+    low = max(0.0, math.floor(min(values) * 10 - 0.5) / 10)
+    high = min(1.0, math.ceil(max(values) * 10 + 0.5) / 10)
+
+    def x(at: datetime) -> float:
+        return round((at - first).total_seconds() / span * 1000, 1)        # plot units, 0..1000
+
+    def y(value: float) -> float:
+        return round((1 - (value - low) / (high - low)) * 100, 2)          # plot units, 0..100
+
+    def y_px(value: float) -> float:
+        return round(top + (1 - (value - low) / (high - low)) * plot_h, 1)
+
+    out = [f'<svg class="chart price-chart" role="img" width="100%" height="{height}" '
+           f'aria-label="{escape(market_label)} price for {escape(name_a)}, '
+           f'{_when(first)} to {_when(market[-1][0])}: {pct(market[0][1])} to {pct(market[-1][1])}">']
+    for tenth in range(round(low * 10), round(high * 10) + 1):
+        value = tenth / 10
+        out.append(f'<line class="grid{" even" if tenth == 5 else ""}" x1="0" x2="100%" '
+                   f'y1="{y_px(value)}" y2="{y_px(value)}"/>'
+                   f'<text class="tick" x="-8" y="{y_px(value) + 4}" text-anchor="end">{tenth * 10}%</text>')
+    days = max(1, (last.date() - first.date()).days)
+    every = 1 if days <= 8 else 2 if days <= 16 else 7
+    day = first.date() + timedelta(days=1)
+    while day <= last.date():
+        at = (datetime(day.year, day.month, day.day, tzinfo=UTC) - first).total_seconds() / span
+        if (day - first.date()).days % every == 0 and 0.03 < at < 0.97:
+            out.append(f'<text class="tick" x="{round(at * plot_w, 2)}%" y="{height - 6}" '
+                       f'text-anchor="middle">{day:%b} {day.day}</text>')
+        day += timedelta(days=1)
+
+    lines = []
+    if model:
+        steps, previous = [], None
+        for at, value in model:
+            if previous is not None:
+                steps.append(f"{x(at)},{y(previous)}")
+            steps.append(f"{x(at)},{y(value)}")
+            previous = value
+        steps.append(f"1000,{y(previous)}")
+        lines.append(f'<polyline class="series model" points="{" ".join(steps)}"/>')
+    path = " ".join(f"{x(at)},{y(value)}" for at, value in market)
+    lines.insert(0, f'<polygon class="area" points="{x(market[0][0])},100 {path} '
+                    f'{x(market[-1][0])},100"/>')
+    lines.append(f'<polyline class="series" points="{path}"/>')
+    out.append(f'<svg x="0" y="{top}" width="{plot_w}%" height="{plot_h}" viewBox="0 0 1000 100" '
+               f'preserveAspectRatio="none" overflow="visible">{"".join(lines)}</svg>')
+    end_at, end_value = market[-1]
+    out.append(f'<circle class="end" cx="{round(x(end_at) / 1000 * plot_w, 2)}%" '
+               f'cy="{y_px(end_value)}" r="4"/>')
+
+    def model_at(at: datetime) -> float | None:
+        current = None
+        for issued, value in model:
+            if issued > at:
+                break
+            current = value
+        return current
+
+    hover = []
+    for at, value in market:
+        beside = model_at(at)
+        hover.append({"x": round(x(at) / 1000 * plot_w, 2), "y": y_px(value), "v": pct(value),
+                      "t": _when(at) + (f" · {model_label} {pct(beside)}" if beside is not None else "")})
+    out.append(f'<line class="crosshair" y1="{top}" y2="{top + plot_h}" x1="0" x2="0"/>'
+               f'<circle class="focus" r="4" cx="0" cy="0"/></svg>')
+    key = (f'<p class="chart-key"><span class="k"><i class="swatch line"></i>{escape(market_label)} '
+           f'<b>{pct(end_value)}</b></span>')
+    if model:
+        key += (f'<span class="k"><i class="swatch dash"></i>{escape(model_label)} '
+                f'<b>{pct(model[-1][1])}</b></span>')
+    key += f'<span class="k dim">chance for {escape(name_a)}</span></p>'
+    data = escape(json.dumps(hover, ensure_ascii=False))
+    return Markup(f'{key}<div class="chart-wrap" data-hover="{data}" tabindex="0">{"".join(out)}'
+                  '<div class="tooltip" hidden></div></div>')
+
+
+def sparkline(points: Sequence[tuple[datetime, float]], *, name_a: str, width: int = 88,
+              height: int = 22) -> Markup:
+    """A fighter's market price over the period given, with no axes: shape only."""
+    points = hourly(points)
+    if len(points) < 2:
+        return Markup("")
+    first, last = points[0][0], points[-1][0]
+    span = max(1.0, (last - first).total_seconds())
+    values = [v for _, v in points]
+    low, high = min(values), max(values)
+    if high - low < 0.10:                      # a quiet market should look quiet
+        middle = (high + low) / 2
+        low, high = middle - 0.05, middle + 0.05
+    pad = 2.0
+    path = " ".join(
+        f"{round(pad + (at - first).total_seconds() / span * (width - 2 * pad - 3), 1)},"
+        f"{round(pad + (1 - (v - low) / (high - low)) * (height - 2 * pad), 1)}" for at, v in points)
+    end_x, end_y = path.rsplit(" ", 1)[-1].split(",")
+    change = round(values[-1] * 100) - round(values[0] * 100)
+    moved = "unchanged" if change == 0 else f"{'up' if change > 0 else 'down'} {abs(change)} points"
+    label = (f"Market price for {name_a} since {first:%b} {first.day}: {pct(values[0])} to "
+             f"{pct(values[-1])}, {moved}")
+    return Markup(f'<svg class="spark" role="img" width="{width}" height="{height}" '
+                  f'viewBox="0 0 {width} {height}" aria-label="{escape(label)}"><title>{escape(label)}</title>'
+                  f'<polyline points="{path}"/><circle cx="{end_x}" cy="{end_y}" r="2"/></svg>')
 
 
 # ── calibration ──────────────────────────────────────────────────────────────
