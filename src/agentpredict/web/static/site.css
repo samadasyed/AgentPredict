@@ -73,6 +73,7 @@ h2.big { font-size: 24px; }
 .dim { color: var(--ink-2); }
 .strong { font-weight: 600; }
 .mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.note .mono { word-break: normal; overflow-wrap: anywhere; }   /* a command breaks at its spaces */
 code { font-family: var(--mono); font-size: 0.9em; }
 .crumbs { font-size: 13px; color: var(--ink-2); margin-bottom: 14px; }
 .crumbs a { text-decoration: none; } .crumbs a:hover { text-decoration: underline; }
