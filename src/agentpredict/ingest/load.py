@@ -408,3 +408,10 @@ def _replace_round_stats(conn, rec: FightRecord, fight_id: int, ids: dict[str, i
         f"VALUES (?, ?, {', '.join('?' * len(_STAT_COLUMNS))})",
         rows,
     )
+    # Statistics are replaced as a whole, so the bout has one supplier at a time.
+    conn.execute(
+        f"""INSERT INTO fight_stat_sources (fight_id, source, source_doc_id) VALUES (?, ?, ?)
+            ON CONFLICT (fight_id) DO UPDATE SET source = excluded.source,
+                source_doc_id = excluded.source_doc_id, updated_at = {_NOW}""",
+        (fight_id, rec.source, rec.doc_id),
+    )
