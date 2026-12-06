@@ -40,6 +40,19 @@
 </section>
 {% endif %}
 
+{% if analyses %}
+<section class="latest-analysis" aria-labelledby="notes">
+  <p class="eyebrow">AI analysis</p>
+  <h2 id="notes">Latest analysis</h2>
+  <ul class="plain">
+  {% for a in analyses %}
+    <li><div><a class="strong" href="{{ a.url }}#ai">{{ a.bout }}</a> <span class="dim">{{ a.kind }} · {{ a.created_at|utc_time }}</span></div><div class="first">{{ a.sentence }}</div></li>
+  {% endfor %}
+  </ul>
+  <p class="note">Notes are written from our own numbers by a language model, or from a template when its text fails our checks. They never set a forecast.</p>
+</section>
+{% endif %}
+
 <div class="split">
   {% if last_event %}
   <section aria-labelledby="last">
