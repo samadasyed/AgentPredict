@@ -33,7 +33,7 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (local only; 326 tests green, ruff clean)
+## What exists on branch `samad` (local only; 327 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -96,7 +96,8 @@ Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
 Still to do on the site (order in `ROADMAP.md`): stored per-card report
 cards; fighter index; Atom feed and calendar file; a
 post-card home page; self-host or drop the IBM Plex typeface; dark-theme
-review; supporter-tier "notify me" box (`PRODUCT.md`, not built).
+review of the remaining pages (bout and fighter pages checked with
+`scripts/shoot.py --dark`); supporter-tier "notify me" box (`PRODUCT.md`, not built).
 
 ## Background agents
 

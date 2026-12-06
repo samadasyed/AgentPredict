@@ -71,7 +71,7 @@ uv run ruff format src tests           # format
 uv run ap --help                       # v2 operations: sync, rate, forecast, verify-ledger, backup, serve
 ops/refresh.sh                         # one full unattended pass (also runs hourly; see ops/README.md)
 make test-py                           # legacy v1 Python suites (needs .venv-test; see handoff/RUNBOOK.md)
-.venv-test/bin/python scripts/shoot.py <url> <out.png> <wait_s> [--mobile] [--full]   # screenshots (host chromium-browser)
+.venv-test/bin/python scripts/shoot.py <url> <out.png> <wait_s> [--mobile] [--full] [--dark]   # screenshots (host chromium-browser)
 ```
 
 ## Environment facts worth knowing
