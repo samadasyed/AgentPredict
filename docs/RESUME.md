@@ -21,7 +21,8 @@ start of every session, and once more as close to the lock as possible.
 
 | What | How to see it | How to stop it |
 |---|---|---|
-| Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers agentpredict-refresh.timer`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` |
+| Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers 'agentpredict-*'`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` (removes both) |
+| Price timer: every ten minutes, acts only from the day before a card to the day after | `journalctl --user -u agentpredict-prices.service -n 30` | same |
 
 Each pass (`ops/refresh.sh`, about ten seconds) verifies the ledger, syncs the
 schedule, statistics and prices, rebuilds ratings, issues forecasts, appends a checkpoint
@@ -34,7 +35,7 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (385 tests green, ruff clean)
+## What exists on branch `samad` (398 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -46,6 +47,7 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | Schedule + results from Wikipedia | `ingest.wikipedia`, `ingest.schedule_sync`, `ap sync-schedule` | done; runs hourly |
 | Statistics and measurements for new bouts (mirror, D-014) | `ingest.fightcanon`, `ingest.stats_sync`, `ap sync-stats` | done; runs hourly; reports bouts still waiting |
 | Polymarket archive | `markets.*`, `ap sync-markets` | done; runs hourly |
+| Market price series for charts (D-015) | `markets.history`, `ap sync-prices` | done; hourly, and every ten minutes around a card |
 | Ratings (Elo, Glicko-style), stored per bout | `ratings`, `ap rate` | done; runs hourly |
 | Features, models, walk-forward backtest vs the closing line | `modeling`, `ap load-odds` / `backtest` / `train` | done; audited for leakage (clean); numbers in `BENCHMARKS.md` |
 | Forecast ledger (append-only, hash chain) | `ledger` | done |
@@ -69,7 +71,7 @@ Older hand-made copies: `data/scratch/pre_sync.sqlite`,
 `data/models/logistic-v1_2026-12-05.json`; it is not refitted automatically
 (D-013).
 
-Next free migration number: 0013.
+Next free migration number: 0014 (reserved for the analysis notes, D-015).
 
 ## Website (`src/agentpredict/web/`)
 
@@ -97,6 +99,10 @@ server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
 Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
 
+- Bout pages draw the market's price over time with the model's forecast on
+  the same axis (`charts.price_chart`); card tables carry a seven-day
+  sparkline. Pages about upcoming fights re-fetch themselves every minute
+  (`static/site.js`, `data-live` on `<main>`).
 - For three days after a card the home page leads with its report card,
   then the next card leads again.
 - The typeface (IBM Plex Sans, Open Font License) is served from

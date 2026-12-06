@@ -3,6 +3,7 @@
 {% set section = 'events' %}
 {% set a = corners[0] %}{% set b = corners[1] %}
 {% set done = bout.status == 'completed' %}
+{% set live = not done %}
 {% set h = bout.headline %}
 {% block title %}{{ bout.a_name }} vs. {{ bout.b_name }}{{ ' result' if done else ' prediction and odds' }} · {{ bout.event_name }}{% endblock %}
 {% block description %}{{ bout.a_name }} vs. {{ bout.b_name }} at {{ bout.event_name }}: {% if done %}result, method and time{% else %}win probability, Polymarket price, ratings and career statistics{% endif %}.{% endblock %}
@@ -10,7 +11,7 @@
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> › <span>{{ bout.a_name }} vs. {{ bout.b_name }}</span></nav>
 <h1>{{ bout.a_name }} <span class="vs">vs.</span> {{ bout.b_name }}</h1>
-<p class="meta">{{ bout.weight_class or 'Catchweight' }}{% if bout.is_interim_title %} interim title bout{% elif bout.is_title_fight %} title bout{% endif %}{% if bout.scheduled_rounds %} · {{ bout.scheduled_rounds }} rounds{% endif %} · <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> · {{ bout.event_date|long_date }}</p>
+<p class="meta">{{ bout.weight_class or 'Catchweight' }}{% if bout.is_interim_title %} interim title bout{% elif bout.is_title_fight %} title bout{% endif %}{% if bout.scheduled_rounds %} · {{ bout.scheduled_rounds }} rounds{% endif %} · <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> · {{ bout.event_date|long_date }}{% if live %} · <span class="live-status" data-live-status hidden></span>{% endif %}</p>
 
 {% if done %}
 <p class="result">
@@ -39,6 +40,14 @@
   <p class="note">{{ h.label }}: {{ bout.a_name if h.prob_a >= 0.5 else bout.b_name }} wins {{ (h.prob_a if h.prob_a >= 0.5 else 1 - h.prob_a)|gloss }}.
   {% if h.key.startswith('rating/') %}This comes from the two ratings alone, which is less accurate than the market; the model’s forecast replaces it once frozen. {% endif %}<a href="/methodology">Method</a></p>
   {% endif %}
+</section>
+{% endif %}
+
+{% if price_chart %}
+<section class="trend" aria-labelledby="trend">
+  <h2 id="trend">Odds trend</h2>
+  {{ price_chart }}
+  <p class="note">Polymarket’s price for {{ bout.a_name }}, read as a chance of winning. The dashed line is the model’s forecast, which holds until it is re-issued. Times are UTC.{% if bout.market and not bout.market.firm %} This market is thinly traded, so small trades move the line.{% endif %}</p>
 </section>
 {% endif %}
 

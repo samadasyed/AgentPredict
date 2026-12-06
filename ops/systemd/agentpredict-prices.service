@@ -1,0 +1,13 @@
+[Unit]
+Description=AgentPredict: read market price series around a card
+Documentation=file:%h/AgentPredict/ops/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/AgentPredict
+ExecStart=%h/AgentPredict/ops/prices.sh
+TimeoutStartSec=5min
+Nice=10
+IOSchedulingClass=idle

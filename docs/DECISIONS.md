@@ -265,3 +265,41 @@ second supply of the same figures if they resume.
 Rejected: downloading the mirror's whole database (185 MB a day for a few
 kilobytes of new rows); creating bouts or fighters from the mirror (two
 sources able to create the same bout is how duplicates start).
+
+## D-015 — Odds charts and AI analysis come back, built on what v2 already stores
+
+**Status:** accepted (owner asked for both on 2026-12-06); charts built, analysis in progress
+
+The legacy dashboard's two best-liked features were its odds-trend graphs and
+the AI notes that appeared when a fight's odds moved. Both return, without
+the machinery that made the old system fragile and costly.
+
+- **Charts.** Polymarket publishes each market's price as a series. `ap
+  sync-prices` copies it for every market matched to a bout (table
+  `market_price_history`, a point about every ten minutes, reaching back to
+  the market's opening on the first read). Bout pages draw it server-side
+  with the model's forecast on the same axis; card tables carry a seven-day
+  sparkline. No chart library, no websocket, no client-side state.
+- **Live.** Pages about upcoming fights re-fetch themselves once a minute
+  while the tab is visible (`static/site.js`; the page is complete without
+  it). Prices are read hourly, and every ten minutes from the day before a
+  card to the day after. The old system polled every market every few
+  seconds all week to show a number that mostly did not change.
+- **AI analysis.** Written by the local model (D-012) in the background pass,
+  never while a visitor waits and never by a paid service: a preview per
+  bout on the next card, and a note when a firm market moves four points or
+  more in a day. The model writes prose around facts assembled by code; it
+  never sets or changes a probability (D-004), every number in its text is
+  checked against those facts, and a template version is stored when the
+  check fails or the model is unavailable. Each note is labelled as machine
+  written and shows its evidence.
+
+Rejected: reviving the legacy pipeline (pollers, gRPC, ring buffer,
+websocket, hosted model, vector database: the audit's findings stand);
+reading minute-level prices all week (thousands of stored documents a day
+for lines that barely move); a model-invented "confidence" figure beside the
+analysis (the old panel had one; a number nobody can check does not belong
+next to a graded forecast).
+
+A hosted frontier model for deeper analysis remains possible as a paid
+supporter feature (D-011, `PRODUCT.md`), once someone is paying for it.

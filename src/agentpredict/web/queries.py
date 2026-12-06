@@ -6,11 +6,12 @@ import json
 import math
 import sqlite3
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
-from agentpredict.forecasting import LOCK_TIME
+from agentpredict.forecasting import LOCK_TIME, lock_time
 from agentpredict.ingest.identity import name_key
 from agentpredict.markets import archive
+from agentpredict.markets import history as price_history
 
 from .ratings import FALLBACK_KEY
 
@@ -329,6 +330,30 @@ def career_stats(conn: sqlite3.Connection, fighter_id: int) -> dict | None:
         "control_share": None if not seconds or row["control_s"] is None
         else row["control_s"] / seconds,
     }
+
+
+def price_lines(conn: sqlite3.Connection, fight_id: int, event_date: str
+                ) -> tuple[list[tuple[datetime, float]], list[tuple[datetime, float]], str]:
+    """For the price chart: the market's series for fighter A, every model forecast issued
+    before the lock (oldest first), and the model's label."""
+    market = [(p.at, p.prob_a) for p in price_history.series(conn, fight_id)]
+    lock = lock_time(event_date)
+    rows = conn.execute(
+        """SELECT forecaster, issued_at, prob_a FROM forecasts
+           WHERE fight_id = ? AND forecaster LIKE 'model/%' AND issued_at < ?
+           ORDER BY issued_at, forecast_id""", (fight_id, lock)).fetchall()
+    latest = rows[-1]["forecaster"] if rows else None
+    model = [(datetime.fromisoformat(r["issued_at"].replace("Z", "+00:00")), r["prob_a"])
+             for r in rows if r["forecaster"] == latest]
+    return market, model, _label(latest) if latest else "Model"
+
+
+def market_trends(conn: sqlite3.Connection, fight_ids: list[int], since: datetime
+                  ) -> dict[int, list[tuple[datetime, float]]]:
+    """Fighter A's market price since ``since`` for each bout that has a series."""
+    return {fight_id: points for fight_id in fight_ids
+            if len(points := [(p.at, p.prob_a) for p in
+                              price_history.series(conn, fight_id, since=since)]) >= 2}
 
 
 @dataclass(frozen=True)

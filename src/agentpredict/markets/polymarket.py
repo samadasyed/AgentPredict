@@ -18,10 +18,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
-__all__ = ["Moneyline", "parse_events", "open_events_url", "event_url", "VENUE", "ParseError"]
+__all__ = ["Moneyline", "parse_events", "open_events_url", "event_url", "price_history_url",
+           "parse_price_history", "VENUE", "ParseError"]
 
 VENUE = "polymarket"
 GAMMA = "https://gamma-api.polymarket.com"
+CLOB = "https://clob.polymarket.com"
 PAGE_SIZE = 100
 
 
@@ -38,6 +40,25 @@ def open_events_url(offset: int = 0) -> str:
 
 def event_url(slug: str) -> str:
     return f"{GAMMA}/events/slug/{slug}"
+
+
+def price_history_url(token: str, start_ts: int, end_ts: int, *, fidelity: int = 10) -> str:
+    """One instrument's price series between two epoch seconds, a point about every
+    ``fidelity`` minutes. The venue refuses a window much longer than two weeks."""
+    query = {"market": token, "startTs": start_ts, "endTs": end_ts, "fidelity": fidelity}
+    return f"{CLOB}/prices-history?{urlencode(query)}"
+
+
+def parse_price_history(text: str) -> list[tuple[int, float]]:
+    """``[(epoch seconds, price 0..1)]`` in time order, one point per timestamp."""
+    try:
+        history = json.loads(text)["history"]
+        points = {int(p["t"]): float(p["p"]) for p in history}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ParseError(f"price history not in the expected shape: {exc}") from None
+    if any(not 0.0 <= price <= 1.0 for price in points.values()):
+        raise ParseError("price outside 0..1")
+    return sorted(points.items())
 
 
 @dataclass(frozen=True)

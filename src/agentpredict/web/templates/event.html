@@ -2,6 +2,7 @@
 {% import "macros.html" as ui %}
 {% set section = 'events' %}
 {% set done = event.status == 'completed' %}
+{% set live = not done %}
 {% block title %}{{ event.name }}{{ ' results' if done else ' forecasts and odds' }} · {{ site_name }}{% endblock %}
 {% block description %}{{ event.name }}, {{ event.event_date|long_date }}: {{ 'results for every bout' if done else 'win probabilities for every bout beside Polymarket prices' }}.{% endblock %}
 {% block canonical %}/events/{{ event.slug }}{% endblock %}
@@ -20,8 +21,8 @@
 {% if has_report %}<p><a href="/events/{{ event.slug }}/report"><b>Report card</b></a>: how the forecasts frozen before this card did against these results.</p>{% endif %}
 {{ ui.results_table(card) }}
 {% else %}
-{{ ui.card_table(card) }}
-<p class="note">Market is the Polymarket midpoint for the left fighter; * marks a price we do not treat as a forecast (wide spread or little traded). Gap is our number minus the market’s, in percentage points. <a href="/methodology">How to read this</a></p>
+{{ ui.card_table(card, trends=trends) }}
+<p class="note"><span class="live-status" data-live-status hidden></span> Market is the Polymarket midpoint for the left fighter; * marks a price we do not treat as a forecast (wide spread or little traded). Gap is our number minus the market’s, in percentage points. <a href="/methodology">How to read this</a></p>
 {% endif %}
 {% if cancelled %}
 <h2>Cancelled bouts</h2>

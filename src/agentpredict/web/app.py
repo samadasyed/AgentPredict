@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -28,6 +28,7 @@ from .ratings import Ratings
 
 HERE = Path(__file__).parent
 SITE_NAME = "AgentPredict MMA"
+TREND_DAYS = 7             # how far back the sparklines on a card reach
 REPORT_LEADS_DAYS = 3      # how long after a card its report card leads the home page
 DIVISIONS = (
     "Heavyweight", "Light Heavyweight", "Middleweight", "Welterweight", "Lightweight",
@@ -63,7 +64,7 @@ class Site:
                                trim_blocks=True, lstrip_blocks=True)
         self.env.filters.update(fmt.FILTERS)
         self.env.globals.update(
-            site_name=SITE_NAME, divisions=DIVISIONS, prob_bar=charts.prob_bar,
+            site_name=SITE_NAME, divisions=DIVISIONS, prob_bar=charts.prob_bar, sparkline=charts.sparkline,
             prob_block=charts.prob_block, factor_bar=charts.factor_bar,
             miss_text=reportcard.miss_text, chance=reportcard.chance,
             asset_version=_asset_version(),
@@ -112,6 +113,12 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     async def handle_404(request: Request, exc):
         return not_found(request)
 
+    def trends_for(conn, card) -> dict:
+        """Seven days of market price for each scheduled bout on a card that has a market."""
+        since = datetime.combine(site.today(), time(), UTC) - timedelta(days=TREND_DAYS - 1)
+        return queries.market_trends(
+            conn, [b.fight_id for b in card if b.status == "scheduled"], since)
+
     # ── home ────────────────────────────────────────────────────────────────
 
     @app.get("/", response_class=HTMLResponse)
@@ -131,6 +138,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                     report = reportcard.view(stored)
             return site.render(
                 "home.html", event=event, card=card, last_event=recent[0] if recent else None,
+                trends=trends_for(conn, card),
                 report=report,
                 results=results, upcoming=queries.upcoming_events(conn, today),
                 ledger=queries.ledger_summary(conn), counts=queries.counts(conn),
@@ -154,7 +162,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                 return not_found(request, "event")
             ratings = Ratings(conn)
             card = queries.event_bouts(conn, ratings, row["event_id"])
-            return site.render("event.html", event=row, card=card,
+            return site.render("event.html", event=row, card=card, trends=trends_for(conn, card),
                                has_report=grading.latest(conn, row["event_id"]) is not None,
                                cancelled=queries.cancelled_bouts(conn, ratings, row["event_id"]),
                                jsonld=_event_jsonld(site, row, card))
@@ -196,7 +204,12 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                    JOIN market_snapshots s USING (market_id)
                    WHERE m.fight_id = ? ORDER BY s.observed_at DESC LIMIT 1""",
                 (line.fight_id,)).fetchone()
+            market_line, model_line, model_label = queries.price_lines(
+                conn, line.fight_id, line.event_date)
+            price_chart = charts.price_chart(market_line, model_line, name_a=line.a_name,
+                                             model_label=model_label)
             return site.render("bout.html", bout=line, corners=corners, snapshot=snapshot,
+                               price_chart=price_chart,
                                meetings=queries.previous_meetings(conn, ratings, line),
                                factors=queries.model_factors(conn, line.row),
                                ledger=[f for f in line.forecasts if f.frozen])
