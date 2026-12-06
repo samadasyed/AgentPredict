@@ -17,9 +17,9 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 
 4. Report cards per event, stored, with the model-versus-market comparison
    and the biggest misses. Linkable, one per card.
-5. Fighter index and division pages that cover every rated fighter; ledger
-   download (CSV and JSON) with verification instructions; Atom feed and
-   calendar file for upcoming cards.
+5. Fighter index and division pages that cover every rated fighter; Atom
+   feed and calendar file for upcoming cards. (The ledger download and its
+   verification script are done.)
 6. Home page for the week after a card (results and grades lead, next card
    below).
 7. Self-host the typeface or drop it; review the dark theme page by page;
