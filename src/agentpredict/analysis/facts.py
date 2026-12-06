@@ -301,7 +301,7 @@ def evidence(basis: dict) -> list[str]:
     model, gap, move = basis["model"], basis["gap"], basis.get("move")
     facts: list[str | None] = []
     if move:
-        facts.append(f"{_venue(basis)}, {move['fighter']} to win: {move['from_pct']}% → "
+        facts.append(f"{_venue(basis)}, {move['fighter']} to win: {move['from_pct']}% to "
                      f"{move['to_pct']}%, {_n(move['points'], 'point')} in "
                      f"{_n(move['hours'], 'hour')} ({_period(move)}).")
         facts.append(_model_fact(basis))

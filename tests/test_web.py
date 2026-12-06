@@ -576,7 +576,7 @@ def test_a_template_note_says_so_and_a_move_note_comes_first(client, conn):
     assert page.index("<h3>Price move ") < page.index("<h3>Preview ")
     assert "The preview that stands." in page and "An older preview." not in page
     assert "Written from a template, from the numbers on this page" in page
-    assert ("<li>Polymarket, Ali Alpha to win: 64% → 70%, 6 points in 24 hours "
+    assert ("<li>Polymarket, Ali Alpha to win: 64% to 70%, 6 points in 24 hours "
             "(Dec 5, 10:00 UTC to Dec 6, 09:50 UTC).</li>") in page
     assert "<li>Cause: none shown by our data.</li>" in page
 

@@ -166,7 +166,7 @@ def test_evidence_is_four_to_six_facts_from_the_basis(conn):
     assert len(facts.evidence(basis.build(conn, 11, now=NOW))) == 4           # no market, no lean
     drop_to(conn, 0.55)
     moved = facts.evidence(basis.build(conn, 10, now=NOW, move=basis.detect_move(conn, 10, NOW)))
-    assert moved[0] == ("Polymarket, Bea Rivers to win: 40% → 45%, 5 points in 23 hours "
+    assert moved[0] == ("Polymarket, Bea Rivers to win: 40% to 45%, 5 points in 23 hours "
                         "(Dec 5, 19:00 UTC to Dec 6, 17:54 UTC).")
     assert "Cause: none shown by our data." in moved and 4 <= len(moved) <= 6
 
