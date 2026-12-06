@@ -11,10 +11,11 @@ a backtested model → frozen, hash-chained forecasts beside market prices →
 server-rendered site that grades everyone after each card.
 
 **UFC 335 (2026-12-12) is the first card that will be graded.** Model
-forecasts for every open bout and firm market prices are in the ledger, and a
-timer keeps them current until the 12:00 UTC lock. What is still missing is
-publication: `ledger/checkpoints.jsonl` only proves anything once it is
-committed **and pushed**, and pushing needs the owner's go-ahead.
+forecasts for every open bout and firm market prices are in the ledger, a
+timer keeps them current until the 12:00 UTC lock, and the ledger heads in
+`ledger/checkpoints.jsonl` are public on GitHub. New lines in that file
+become public only when they are committed **and pushed**: do that at the
+start of every session, and once more as close to the lock as possible.
 
 ## Running on this machine (v2, development database)
 
@@ -33,7 +34,7 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (local only; 327 tests green, ruff clean)
+## What exists on branch `samad` (327 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -50,7 +51,7 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | Forecast job | `forecasting`, `ap forecast [--dry-run] [--checkpoint FILE]` | done: model + firm market sources, re-issue on a move of 0.01, lock at 12:00 UTC |
 | Ledger check and backups | `backup`, `ap verify-ledger`, `ap backup` | done |
 | Unattended refresh | `ops/` | done; timer enabled |
-| CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | written; has never run (nothing pushed) |
+| CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | runs on push |
 | Website | `agentpredict.web`, `ap serve` | see below |
 | Grading | `web.queries.graded_forecasts` (read side) | scoreboard grades from the ledger on read; no stored report cards yet |
 | Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
@@ -112,16 +113,24 @@ its branch can be removed.
    (results reach Wikipedia overnight), confirm the scoreboard grades model
    and market, then build the stored report card (roadmap 3–4).
 2. Site items above (roadmap 5–7).
-3. Production packaging (roadmap 8). **No deploy without approval.** The CI
-   workflow is written and unproven: watch its first run after the first push.
+3. Production packaging (roadmap 8). **No deploy without approval.**
 4. Statistics for new bouts once the owner picks a source (roadmap 10): the
    model's striking and grappling inputs stop updating after 2026-11-21.
 5. Modeling follow-ups (roadmap 11–14).
 
 ## Git
 
-- Branch `samad`; **nothing pushed**. `origin/main` == `origin/samad` (old).
+- `samad` is pushed and merged into `main` through a pull request with a
+  merge commit, which is how this repository has always merged. Keep that
+  flow: commit on `samad`, push, pull request, merge. The owner approved
+  pushing and merging this work; ask again before a production deploy.
 - Never force-push.
+- The repository is **public**. Two things are deliberately not in it and
+  live in `data/private/` (gitignored): the security findings of the legacy
+  system audit, and one personal section of the owner's brief. Do not
+  publish either without the owner asking.
+- CI (`.github/workflows/ci.yml`) runs on every push: check its result
+  after pushing.
 
 ## Production (legacy v1) — untouched
 
@@ -133,8 +142,7 @@ availability over the retained logs. Not being patched; v2 replaces it.
 
 ## Pending approvals (ask the owner; do not act without a yes)
 
-1. Push `samad` (ideally before UFC 335, so the checkpoint is public before
-   the card) and open a PR to `main`.
+1. (Done: pushed and merged.)
 2. Production cutover v1 → v2 when v2 is ready.
 3. Statistics for new fights: third-party mirrors vs clean-only (Wikipedia +
    Wikidata) vs paid BALLDONTLIE, which has no per-round figures at any tier

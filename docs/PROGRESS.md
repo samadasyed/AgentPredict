@@ -1,7 +1,7 @@
 # Progress
 
-What exists and works on branch `samad`, with measurements. Nothing here is
-deployed: production is still the legacy stack. Next steps are in
+What exists and works, with measurements. Nothing here is deployed:
+production is still the legacy stack. Next steps are in
 `ROADMAP.md`; the exact state for a new session is in `RESUME.md`.
 
 ## Before and after
@@ -88,8 +88,7 @@ and a benchmark of local language models on this server
 
 ## Known gaps
 
-- Nothing is pushed or deployed; the ledger's published heads are local
-  until a push.
+- Nothing is deployed: production is still the legacy stack.
 - Per-round statistics stop at the last file import (2026-11-21), so the
   model's striking and grappling inputs do not yet update after new cards.
 - No stored report cards, no alerting, no off-machine backup, no CI.

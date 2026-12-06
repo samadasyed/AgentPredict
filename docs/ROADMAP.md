@@ -8,7 +8,8 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 
 1. Keep forecasts and firm market prices flowing into the ledger until the
    lock (running under the refresh timer).
-2. Publish the ledger head before the card. Needs the owner: a push.
+2. Publish the ledger head before the card: commit and push
+   `ledger/checkpoints.jsonl` whenever it has new lines.
 3. After the card: results sync, the scoreboard grades model and market on
    the same bouts, and a per-card report page says what happened in plain
    words (template, no language model).
@@ -29,7 +30,7 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    database, a health check that alerts when a pass fails or the site is
    down. Cutover needs the owner.
 9. CI: tests, lint and the checkpoint check run on every push
-   (`.github/workflows/ci.yml`; written, first run happens on the first push).
+   (`.github/workflows/ci.yml`).
 
 ## Then: better forecasts
 
