@@ -21,8 +21,9 @@
     });
   }
 
-  // Chart hover: a crosshair that snaps to the nearest bout, one tooltip.
-  document.querySelectorAll(".chart-wrap[data-hover]").forEach(function (wrap) {
+  // Chart hover: a crosshair that snaps to the nearest point, one tooltip.
+  function initCharts(scope) {
+  scope.querySelectorAll(".chart-wrap[data-hover]").forEach(function (wrap) {
     var points;
     try { points = JSON.parse(wrap.getAttribute("data-hover")); } catch (e) { return; }
     if (!points || !points.length) return;
@@ -70,4 +71,43 @@
       if (event.key === "ArrowRight") { show(index + 1); event.preventDefault(); }
     });
   });
+  }
+  initCharts(document);
+
+  // Live pages (an upcoming card or bout): fetch the same page every minute while the tab
+  // is visible and swap the content in if it changed. Without this the page is still
+  // complete; a reload does the same thing.
+  var main = document.getElementById("main");
+  var every = main ? parseInt(main.getAttribute("data-live"), 10) : 0;
+  if (every > 0 && window.fetch && window.DOMParser) {
+    var busy = false;
+    var stamp = function (text) {
+      var el = main.querySelector("[data-live-status]");
+      if (el) { el.textContent = text; el.hidden = false; }
+    };
+    var clock = function () {
+      var now = new Date();
+      return ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2);
+    };
+    var refresh = function () {
+      if (busy || document.visibilityState !== "visible") return;
+      if (main.querySelector(".chart-wrap.on") || main.contains(document.activeElement)) return;
+      busy = true;
+      fetch(window.location.href, { cache: "no-store", credentials: "same-origin" })
+        .then(function (response) { return response.ok ? response.text() : Promise.reject(); })
+        .then(function (html) {
+          var next = new DOMParser().parseFromString(html, "text/html").getElementById("main");
+          if (next && next.getAttribute("data-live") && next.innerHTML !== main.innerHTML) {
+            main.innerHTML = next.innerHTML;
+            initCharts(main);
+          }
+          stamp("Live · checked " + clock());
+        })
+        .catch(function () { stamp("Live updates paused · last tried " + clock()); })
+        .then(function () { busy = false; });
+    };
+    stamp("Live · updates every minute");
+    window.setInterval(refresh, every * 1000);
+    document.addEventListener("visibilitychange", refresh);
+  }
 })();

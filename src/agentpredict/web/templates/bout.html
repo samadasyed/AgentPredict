@@ -3,6 +3,7 @@
 {% set section = 'events' %}
 {% set a = corners[0] %}{% set b = corners[1] %}
 {% set done = bout.status == 'completed' %}
+{% set live = not done %}
 {% set h = bout.headline %}
 {% block title %}{{ bout.a_name }} vs. {{ bout.b_name }}{{ ' result' if done else ' prediction and odds' }} · {{ bout.event_name }}{% endblock %}
 {% block description %}{{ bout.a_name }} vs. {{ bout.b_name }} at {{ bout.event_name }}: {% if done %}result, method and time{% else %}win probability, Polymarket price, ratings and career statistics{% endif %}.{% endblock %}
@@ -10,7 +11,7 @@
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> › <span>{{ bout.a_name }} vs. {{ bout.b_name }}</span></nav>
 <h1>{{ bout.a_name }} <span class="vs">vs.</span> {{ bout.b_name }}</h1>
-<p class="meta">{{ bout.weight_class or 'Catchweight' }}{% if bout.is_interim_title %} interim title bout{% elif bout.is_title_fight %} title bout{% endif %}{% if bout.scheduled_rounds %} · {{ bout.scheduled_rounds }} rounds{% endif %} · <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> · {{ bout.event_date|long_date }}</p>
+<p class="meta">{{ bout.weight_class or 'Catchweight' }}{% if bout.is_interim_title %} interim title bout{% elif bout.is_title_fight %} title bout{% endif %}{% if bout.scheduled_rounds %} · {{ bout.scheduled_rounds }} rounds{% endif %} · <a href="/events/{{ bout.event_slug }}">{{ bout.event_name }}</a> · {{ bout.event_date|long_date }}{% if live %} · <span class="live-status" data-live-status hidden></span>{% endif %}</p>
 
 {% if done %}
 <p class="result">

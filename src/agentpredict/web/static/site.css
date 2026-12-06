@@ -210,6 +210,9 @@ table.factor-table td { vertical-align: middle; }
                   stroke-linecap: round; }
 .spark circle { fill: var(--ink); }
 td.tr a { display: block; }
+.live-status { color: var(--ink-3); white-space: nowrap; }
+.live-status::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+                       background: var(--ink-3); margin: 0 6px 1px 0; }
 td.tr.thin .spark { opacity: 0.55; }
 .chart .diagonal { stroke: var(--rule-2); stroke-width: 1; }
 .chart .dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }

@@ -33,7 +33,7 @@
     </form>
   </div>
 </header>
-<main id="main" class="wrap">
+<main id="main" class="wrap"{% if live %} data-live="60"{% endif %}>
 {% block main %}{% endblock %}
 </main>
 <footer class="site-footer">
