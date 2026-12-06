@@ -49,8 +49,10 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 13. Method-of-victory and distance probabilities on bout pages (the model
     exists; it needs a calibration check on the blind window before it is
     shown).
-14. Polymarket price history backfill, so line movement can be charted and
-    the market can be graded at several horizons.
+14. Price history: done for open markets (`ap sync-prices`, charts on bout
+    pages, D-015). Left: backfilling closed markets from 2024 on, so past
+    bouts get a chart and the market can be graded at several horizons.
+15. AI analysis notes written by the local model (D-015): in progress.
 
 ## Later: content and revenue
 
