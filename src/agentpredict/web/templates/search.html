@@ -10,7 +10,7 @@
 {% else %}
 {% if results.fighters %}
 <h2>Fighters</h2>
-<ul class="plain">{% for f in results.fighters %}<li><a href="/fighters/{{ f.slug }}">{{ f.name }}</a>{% if f.nickname %} <span class="dim">“{{ f.nickname }}”</span>{% endif %} <span class="dim">{{ f.bouts }} UFC bout{{ '' if f.bouts == 1 else 's' }}</span></li>{% endfor %}</ul>
+<ul class="plain">{% for f in results.fighters %}<li><a href="/fighters/{{ f.slug }}">{{ f.name }}</a>{% if f.nickname %} <span class="dim">“{{ f.nickname }}”</span>{% endif %} <span class="dim">{{ f.bouts }} UFC fight{{ '' if f.bouts == 1 else 's' }}</span></li>{% endfor %}</ul>
 {% endif %}
 {% if results.events %}
 <h2>Events</h2>

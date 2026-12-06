@@ -65,7 +65,7 @@ def client(tmp_path, conn):
 def test_home_leads_with_the_next_card_and_its_numbers(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert "UFC 3: Next Card" in page.text and "Rating est." in page.text
+    assert "UFC 3: Next Card" in page.text and "Ratings only" in page.text
     assert page.text.count('class="pbar') == 2                      # one bar per scheduled bout
     assert ">70%<" in page.text                                     # market: 1 - 0.30, for Ali
     assert "UFC 2: Middle Card" in page.text                        # latest results
@@ -89,7 +89,7 @@ def test_bout_page_has_one_canonical_address(client):
     page = client.get(url)
     assert page.status_code == 200
     assert f'<link rel="canonical" href="https://example.test{url}">' in page.text
-    assert "Polymarket" in page.text and "Rating estimate" in page.text and "title bout" in page.text
+    assert "Polymarket" in page.text and "Ratings only" in page.text and "title bout" in page.text
     assert "2–0–0" in page.text                                     # Ali's record before this bout
     flipped = client.get("/events/ufc-3-next-card/cyril-charlie-vs-ali-alpha", follow_redirects=False)
     assert (flipped.status_code, flipped.headers["location"]) == (301, url)
@@ -111,20 +111,20 @@ def test_ledger_forecast_replaces_the_rating_estimate(client, conn):
     freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 8, 15)
     freeze(conn, "f4", "model/v1", 0.2, 2026, 12, 12, 18)           # after the lock: ignored
     page = client.get("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie")
-    assert "Model v1" in page.text and "frozen Dec 8, 15:00 UTC" in page.text
+    assert "In-House AI Model (v1)" in page.text and "locked in Dec 8, 15:00 UTC" in page.text
     assert ">81%<" in page.text and "results-only baseline" not in page.text
-    assert "Ledger entries" in page.text
+    assert "Locked-in picks" in page.text
 
 
 def test_scoreboard_grades_only_forecasts_frozen_before_the_lock(client, conn):
-    assert "Nothing has been graded yet" in client.get("/scoreboard").text
+    assert "Nothing scored yet" in client.get("/scoreboard").text
     # Ali beat Dan on 2026-09-01 (bout f3).
     freeze(conn, "f3", "model/v1", 0.8, 2026, 8, 30, 12)
     freeze(conn, "f3", "market/polymarket", 0.4, 2026, 9, 1, 11)
     freeze(conn, "f3", "model/v1", 0.99, 2026, 9, 2, 0)             # after the fight: must not count
     page = client.get("/scoreboard").text
     assert "0.223" in page                                          # -ln(0.8), not -ln(0.99)
-    assert page.index("Model v1") < page.index(">Polymarket<")      # sorted by log loss
+    assert page.index("In-House AI Model (v1)") < page.index(">Polymarket<")      # sorted by log loss
     assert "100.0%" in page and "0.0%" in page
 
 
@@ -228,7 +228,7 @@ def test_bout_page_shows_what_moved_the_model(client, conn):
 
     page = client.get("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie").text
 
-    assert "What moves the model" in page
+    assert "Why the model leans this way" in page
     ratings_row, age_row, reach_row = (page.index(name) for name in
                                        ("<td>Ratings</td>", "<td>Age</td>",
                                         "<td>Reach and height</td>"))
@@ -266,7 +266,7 @@ def test_methodology_reports_the_backtest_including_the_loss_to_the_market(clien
     assert (development.title, blind.title) == ("Development", "Blind test")
     assert [row.n for row in development.all_bouts] == [2, 2]       # f1 (a won), f2 (b won)
     assert development.all_bouts[0].accuracy == 0.5
-    assert [row.label for row in blind.priced] == ["Closing betting line", "Model"]
+    assert [row.label for row in blind.priced] == ["Betting odds at fight time", "In-House AI Model"]
     assert blind.priced[0].log_loss < blind.priced[1].log_loss      # f3: a won, market at 0.8
 
     page = client.get("/methodology").text
@@ -331,20 +331,20 @@ def test_report_card_page_reads_the_stored_card(client, conn):
     page = client.get("/events/ufc-2-middle-card/report")
     assert page.status_code == 200
     text = page.text
-    assert "Polymarket picked the winner in the one bout it forecast." in text
-    assert "Model logistic-v1 missed the winner in the one bout it forecast." in text
-    assert "On the one bout both forecast, Polymarket did better than Model logistic-v1" in text
-    assert "One card is a small sample" in text
+    assert "Polymarket picked the winner in the one fight." in text
+    assert "In-House AI Model missed the winner in the one fight." in text
+    assert "On the one fight both picked, Polymarket was closer than In-House AI Model." in text
+    assert "One card does not prove much" in text
     assert 'missed: </span>30%</td>' in text and '<td class="num strong">65%</td>' in text
-    assert ">Market</th>" in text and ">Model</th>" in text              # short column headings
-    assert "Model logistic-v1 gave Ali Alpha 30% against Dan Delta; Ali Alpha won by knockout." in text
+    assert ">Market</th>" in text and ">AI Model</th>" in text              # short column headings
+    assert "In-House AI Model gave Ali Alpha a 30% chance against Dan Delta. Ali Alpha won by knockout." in text
     assert 'rel="canonical" href="https://example.test/events/ufc-2-middle-card/report"' in text
     entry = conn.execute("SELECT entry_hash FROM forecasts ORDER BY forecast_id").fetchone()[0]
     assert entry[:16] in text                                            # traceable to the ledger
 
     assert 'href="/events/ufc-2-middle-card/report"' in client.get("/events/ufc-2-middle-card").text
     board = client.get("/scoreboard").text
-    assert "Report cards" in board and "Polymarket 1 of 1 · Model logistic-v1 0 of 1" in board
+    assert "Report cards" in board and "Polymarket 1 of 1 · In-House AI Model 0 of 1" in board
     assert "/events/ufc-2-middle-card/report</loc>" in client.get("/sitemap.xml").text
     assert "Report card" not in client.get("/events/ufc-1-old-card").text          # no card, no link
 
@@ -375,25 +375,23 @@ def test_report_card_text_follows_the_numbers():
 
     assert reportcard.chance(0.498) == "49.8%" and reportcard.chance(0.5) == "50%"
     assert reportcard.chance(0.47) == "47%"
-    assert view.sentences[0] == "Model logistic-v1 picked 2.5 of 3 winners (log loss 0.612)."
-    assert view.sentences[1] == ("Polymarket picked 1 of 2 winners it forecast, out of 3 decided "
-                                 "on the card (log loss 0.700).")
-    assert view.sentences[2] == ("On the 2 bouts both forecast, Model logistic-v1 did better than "
-                                 "Polymarket (log loss 0.550 against 0.700) and gave the winner "
-                                 "the higher chance in 2 of them.")
+    assert view.sentences[0] == "In-House AI Model picked 2.5 of 3 winners."
+    assert view.sentences[1] == "Polymarket had picks on 2 of the 3 fights and got 1 right."
+    assert view.sentences[2] == ("On the 2 fights both picked, In-House AI Model was closer than "
+                                 "Polymarket: it gave the winner the better chance in 2 of them.")
     assert [b["why_not"] for b in view.ungraded] == ["draw"]
     assert len(view.bouts) == 3 and view.misses == []
 
     level = {**pair, "first_log_loss": 0.6, "second_log_loss": 0.6002}
-    assert "scored the same" in reportcard.view(card([model, market], [level])).sentences[2]
-    assert reportcard.view(card([])).sentences[0].startswith("No bout on this card could be graded")
+    assert "were equally close" in reportcard.view(card([model, market], [level])).sentences[2]
+    assert reportcard.view(card([])).sentences[0].startswith("No fight on this card could be scored")
 
 
 def test_fighter_index_lists_everyone_by_family_name_with_ufc_records(client):
     page = client.get("/fighters")
     assert page.status_code == 200
     text = page.text
-    assert "4 fighters with a UFC bout on record" in text
+    assert "4 fighters who have fought in the UFC" in text
     assert text.count('aria-current="page">A<') == 1 and ">Fighters</a>" in text
     assert 'href="/fighters/ali-alpha">Ali Alpha</a>' in text and "Bob Bravo" not in text
     assert ">2–0<" in text                                              # Ali won both
@@ -422,7 +420,7 @@ def test_feed_and_calendar_carry_the_schedule_and_report_cards(client, conn):
     assert titles == ["Report card: UFC 2: Middle Card", "UFC 3: Next Card"]
     first = root.find("a:entry", ns)
     assert first.find("a:link", ns).get("href") == "https://example.test/events/ufc-2-middle-card/report"
-    assert first.findtext("a:summary", namespaces=ns) == "Model logistic-v1 picked 1 of 1 winners."
+    assert first.findtext("a:summary", namespaces=ns) == "In-House AI Model picked 1 of 1 winners."
     assert "headlined by Ali Alpha vs. Cyríl Charlie" in feed.text
     assert root.findtext("a:updated", namespaces=ns).endswith("Z")
 
@@ -463,9 +461,9 @@ def test_home_leads_with_the_report_card_for_three_days_after_a_card(tmp_path, c
     assert after.count("<h1") == 1
     assert '<h1 id="graded"><a href="/events/ufc-2-middle-card/report">UFC 2: Middle Card</a></h1>' in after
     assert after.index('id="graded"') < after.index('id="next"')        # grades first, next card below
-    assert "Polymarket picked the winner in the one bout it forecast." in after
-    assert "One card is a small sample" not in after                    # the closing line stays on the report
-    assert "Biggest miss:" in after and "Model logistic-v1" in after
+    assert "Polymarket picked the winner in the one fight." in after
+    assert "One card does not prove much" not in after                    # the closing line stays on the report
+    assert "Biggest miss:" in after and "In-House AI Model" in after
 
     later = home(date(2026, 9, 5))                                      # day four: next card leads again
     assert 'id="graded"' not in later and '<h1 id="next">' in later
@@ -513,7 +511,7 @@ def test_price_history_shows_as_a_chart_on_the_bout_and_a_sparkline_on_the_card(
     assert 'id="trend"' in page and 'class="chart price-chart"' in page
     last = 0.30 + 19 * 0.01
     assert f"Polymarket <b>{round((last if is_a else 1 - last) * 100)}%</b>" in page
-    assert "Model v1 <b>81%</b>" in page and 'class="series model"' in page
+    assert "In-House AI Model (v1) <b>81%</b>" in page and 'class="series model"' in page
 
     home = client.get("/").text
     assert "7-day trend" in home and home.count('class="spark"') == 1   # only the bout with a market

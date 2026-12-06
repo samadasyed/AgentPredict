@@ -3,8 +3,8 @@
 {% set section = 'events' %}
 {% set done = event.status == 'completed' %}
 {% set live = not done %}
-{% block title %}{{ event.name }}{{ ' results' if done else ' forecasts and odds' }} · {{ site_name }}{% endblock %}
-{% block description %}{{ event.name }}, {{ event.event_date|long_date }}: {{ 'results for every bout' if done else 'win probabilities for every bout beside Polymarket prices' }}.{% endblock %}
+{% block title %}{{ event.name }}{{ ' results' if done else ' predictions and odds' }} · {{ site_name }}{% endblock %}
+{% block description %}{{ event.name }}, {{ event.event_date|long_date }}: {{ 'results for every fight' if done else 'win chances for every fight next to Polymarket’s prices' }}.{% endblock %}
 {% block canonical %}/events/{{ event.slug }}{% endblock %}
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <span>{{ event.name }}</span></nav>
@@ -16,16 +16,16 @@
   {% if not done and card %}{{ ui.legend('Left fighter', 'Right fighter') }}{% endif %}
 </header>
 {% if not card %}
-<p>No bouts have been announced for this event yet.</p>
+<p>No fights announced yet.</p>
 {% elif done %}
-{% if has_report %}<p><a href="/events/{{ event.slug }}/report"><b>Report card</b></a>: how the forecasts frozen before this card did against these results.</p>{% endif %}
+{% if has_report %}<p><a href="/events/{{ event.slug }}/report"><b>Report card</b></a>: how the picks locked in before this card held up.</p>{% endif %}
 {{ ui.results_table(card) }}
 {% else %}
 {{ ui.card_table(card, trends=trends) }}
-<p class="note"><span class="live-status" data-live-status hidden></span> Market is the Polymarket midpoint for the left fighter; * marks a price we do not treat as a forecast (wide spread or little traded). Gap is our number minus the market’s, in percentage points. <a href="/methodology">How to read this</a></p>
+<p class="note"><span class="live-status" data-live-status hidden></span> Market is Polymarket’s price for the fighter on the left. * means too little money has traded to trust it. Gap is our number minus the market’s, in points. <a href="/methodology">How to read this</a></p>
 {% endif %}
 {% if cancelled %}
-<h2>Cancelled bouts</h2>
+<h2>Cancelled fights</h2>
 <ul class="plain">{% for b in cancelled %}<li>{{ ui.fighter_link(b.a_slug, b.a_name) }} vs. {{ ui.fighter_link(b.b_slug, b.b_name) }} <span class="dim">{{ b.weight_class or '' }}</span></li>{% endfor %}</ul>
 {% endif %}
 {% endblock %}

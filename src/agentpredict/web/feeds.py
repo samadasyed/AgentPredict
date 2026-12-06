@@ -31,7 +31,7 @@ def atom(conn: sqlite3.Connection, *, base_url: str, site_name: str, today: date
     for card in grading.index(conn)[:_MAX_REPORTS]:
         event = card.body["event"]
         results = "; ".join(f"{queries._label(f['forecaster'])} picked {reportcard.tally(f)} winners"
-                            for f in card.body["forecasters"]) or "no bout could be graded"
+                            for f in card.body["forecasters"]) or "no fight could be scored"
         entries.append(_entry(f"Report card: {event['name']}",
                               f"{base_url}/events/{event['slug']}/report", card.created_at,
                               f"{results}."))
@@ -40,9 +40,9 @@ def atom(conn: sqlite3.Connection, *, base_url: str, site_name: str, today: date
         bouts = event["bouts"] or 0
         summary = (f"{event['event_date']}"
                    + (f", {event['location']}" if event["location"] else "")
-                   + (f". {bouts} bout{'s' if bouts != 1 else ''} announced"
+                   + (f". {bouts} fight{'s' if bouts != 1 else ''} announced"
                       + (f", headlined by {event['headliner']}" if event["headliner"] else "")
-                      if bouts else ". No bouts announced yet") + ".")
+                      if bouts else ". No fights announced yet") + ".")
         entries.append(_entry(event["name"], f"{base_url}/events/{event['slug']}",
                               event["updated_at"], summary))
         stamps.append(event["updated_at"])

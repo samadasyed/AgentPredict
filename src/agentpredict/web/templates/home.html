@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "macros.html" as ui %}
 {% set live = event is not none %}
-{% block title %}UFC fight forecasts, graded in public · {{ site_name }}{% endblock %}
+{% block title %}UFC fight predictions, scored in public · {{ site_name }}{% endblock %}
 {% block canonical %}/{% endblock %}
 {% block main %}
-<p class="lede">The public scoreboard for UFC forecasting: a probability for every fight, set beside what the market says, frozen before the card and graded after it.</p>
+<p class="lede">Who wins, and how likely? Our AI model’s pick for every UFC fight, next to the betting market’s. Locked in before the card, scored after.</p>
 
 {% if report %}
 {% set graded = report.card.body.event %}
@@ -13,11 +13,11 @@
   <h1 id="graded"><a href="/events/{{ graded.slug }}/report">{{ graded.name }}</a></h1>
   {% for s in report.sentences[:-1] %}<p class="summary">{{ s }}</p>{% endfor %}
   <div class="table-scroll"><table class="narrow">
-    <thead><tr><th>Forecaster</th><th class="num">Winners picked</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
+    <thead><tr><th>Who</th><th class="num">Winners picked</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
     <tbody>{% for f in report.forecasters %}<tr><td class="strong">{{ f.label }}</td><td class="num">{{ f.picked }}</td><td class="num">{{ '%.3f'|format(f.log_loss) }}</td><td class="num">{{ '%.3f'|format(f.brier) }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% if report.misses %}<p class="note">Biggest miss: {{ miss_text(report.misses[0]) }}</p>{% endif %}
-  <p class="more"><a href="/events/{{ graded.slug }}/report">Every bout on the report card</a> · <a href="/scoreboard">Running record</a></p>
+  <p class="more"><a href="/events/{{ graded.slug }}/report">Full report card</a> · <a href="/scoreboard">Running record</a></p>
 </section>
 {% endif %}
 
@@ -34,8 +34,8 @@
   </header>
   {{ ui.card_table(card, trends=trends) }}
   <p class="note">
-    {% if card and card[0].headline and card[0].headline.key.startswith('rating/') %}“Rating est.” is worked out from the two fighters’ ratings alone, shown until the model’s forecasts for this card are frozen in the <a href="/scoreboard">ledger</a>. {% endif %}
-    Market is the Polymarket midpoint{% if counts.market_as_of %} as of {{ counts.market_as_of|utc_time }}{% endif %}; * marks a price we do not treat as a forecast (wide spread or little traded).
+    {% if card and card[0].headline and card[0].headline.key.startswith('rating/') %}“Ratings only” uses the two fighters’ ratings and nothing else. It shows until the AI model’s picks for this card are <a href="/scoreboard">locked in</a>. {% endif %}
+    Market is Polymarket’s price{% if counts.market_as_of %} as of {{ counts.market_as_of|utc_time }}{% endif %}. * means too little money has traded to trust it.
     <a href="/methodology">How to read this</a>
     <span class="live-status" data-live-status hidden></span>
   </p>
@@ -57,7 +57,7 @@
       <h2 id="upcoming">Upcoming events</h2>
       <ul class="plain events">
       {% for e in upcoming %}
-        <li><a href="/events/{{ e.slug }}">{{ e.name }}</a><span class="dim">{{ e.event_date|short_date }}{% if e.bouts %} · {{ e.bouts }} bout{{ '' if e.bouts == 1 else 's' }}{% endif %}</span></li>
+        <li><a href="/events/{{ e.slug }}">{{ e.name }}</a><span class="dim">{{ e.event_date|short_date }}{% if e.bouts %} · {{ e.bouts }} fight{{ '' if e.bouts == 1 else 's' }}{% endif %}</span></li>
       {% endfor %}
       </ul>
     </section>
@@ -65,15 +65,15 @@
       <p class="eyebrow">Track record</p>
       <h2 id="record">Scoreboard</h2>
       {% if ledger.entries %}
-      <p>{{ ledger.entries }} forecasts on {{ ledger.bouts }} bouts are in the ledger. <a href="/scoreboard">See how each forecaster is doing</a>.</p>
+      <p>{{ ledger.entries }} picks on {{ ledger.bouts }} fights are locked in. <a href="/scoreboard">See who is picking best</a>.</p>
       {% else %}
-      <p>No forecast has been graded yet. Forecasts are written to a tamper-evident ledger before each card and scored after it, misses included. <a href="/scoreboard">How the scoreboard works</a></p>
+      <p>Nothing scored yet. Picks are locked in before each card and scored after it, misses included. <a href="/scoreboard">How the scoreboard works</a></p>
       {% endif %}
     </section>
     <section aria-labelledby="data">
       <p class="eyebrow">Database</p>
-      <h2 id="data">What is in here</h2>
-      <p class="figures"><b>{{ '{:,}'.format(counts.fights) }}</b> bouts · <b>{{ '{:,}'.format(counts.events) }}</b> events · <b>{{ '{:,}'.format(counts.fighters) }}</b> fighters, {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}.</p>
+      <h2 id="data">What’s in here</h2>
+      <p class="figures"><b>{{ '{:,}'.format(counts.fights) }}</b> fights · <b>{{ '{:,}'.format(counts.events) }}</b> events · <b>{{ '{:,}'.format(counts.fighters) }}</b> fighters, {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}.</p>
     </section>
   </aside>
 </div>

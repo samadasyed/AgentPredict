@@ -130,7 +130,7 @@ def rating_chart(marks: Sequence[RatingMark], *, start: float, today: date) -> M
     points.append(f"1000,{y(previous)}")
 
     out = [f'<svg class="chart rating-chart" role="img" width="100%" height="{height}" '
-           f'aria-label="Rating after each bout, {first.year} to {last.year}">']
+           f'aria-label="Rating after each fight, {first.year} to {last.year}">']
     value = low
     while value <= high:
         out.append(f'<line class="grid" x1="0" x2="100%" y1="{y_px(value)}" y2="{y_px(value)}"/>'
