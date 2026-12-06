@@ -489,3 +489,9 @@ def test_the_typeface_is_served_from_the_site_itself(client):
     assert "immutable" in font.headers["cache-control"]
     home = client.get("/").text
     assert f'rel="preload" href="/static/{files[0]}" as="font" type="font/woff2" crossorigin' in home
+
+
+def test_pages_name_a_favicon_that_exists(client):
+    assert 'rel="icon" href="/static/favicon.svg?v=' in client.get("/").text
+    icon = client.get("/static/favicon.svg")
+    assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg+xml")
