@@ -1,0 +1,8 @@
+# Only what the image is built from. Everything else, the database and its
+# backups above all, stays out of the build.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__
