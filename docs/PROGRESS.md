@@ -27,7 +27,12 @@ tiers, with the loose tiers restricted to cases that cannot collide.
 
 **Sources.** Historical bouts and per-round statistics from a public
 UFCStats-layout dataset (through 2026-11-21). Schedule, announced bouts,
-cancellations and results from Wikipedia. Prices from Polymarket's public
+cancellations and results from Wikipedia. Per-round statistics for newer
+bouts, and missing fighter measurements, from a statistics mirror read one
+card at a time (first pass: 8 bouts given statistics, 336 fighters matched
+by card with one loose name match and none unplaced, 38 fighters given a
+missing birth date, height, reach or stance, 2 birth-date conflicts
+queued). Prices from Polymarket's public
 API, with a rule for when a price is firm enough to count. Historical closing
 lines from a public Kaggle file (through 2026-03-28).
 
@@ -89,7 +94,7 @@ and a benchmark of local language models on this server
 ## Known gaps
 
 - Nothing is deployed: production is still the legacy stack.
-- Per-round statistics stop at the last file import (2026-11-21), so the
-  model's striking and grappling inputs do not yet update after new cards.
+- Statistics for new bouts depend on one young third-party mirror (D-014).
+  Eleven booked debutants still have no height, reach or birth date.
 - No stored report cards, no alerting, no off-machine backup, no CI.
 - The live record is empty until the first card is graded.

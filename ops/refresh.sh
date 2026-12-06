@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One unattended pass over the platform's data:
-#   check the ledger -> sync schedule and results -> archive market prices ->
-#   rebuild ratings -> issue forecasts and append a checkpoint -> daily backup.
+#   check the ledger -> sync schedule and results -> add statistics for recent
+#   cards -> archive market prices -> rebuild ratings -> issue forecasts and
+#   append a checkpoint -> daily backup.
 #
 # Safe to run by hand at any time; a second copy exits at once. Exit status is
 # 0 when every step worked, 1 when a sync or the forecast step failed (the
@@ -42,6 +43,7 @@ fi
 
 status=0
 step "schedule" "$ap" sync-schedule --max-age-minutes "$schedule_max_age"
+step "statistics" "$ap" sync-stats
 step "markets" "$ap" sync-markets
 step "ratings" "$ap" rate
 

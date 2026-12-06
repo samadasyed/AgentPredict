@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -248,3 +249,34 @@ def test_a_cancelled_bout_is_not_reused_for_a_rebooking(conn):
     scheduled_id = schedule_from_wikipedia(conn)
     conn.execute("UPDATE fights SET status = 'cancelled' WHERE fight_id = ?", (scheduled_id,))
     assert load_all(conn) != scheduled_id
+
+
+def test_the_supplier_of_a_bouts_statistics_is_recorded_and_follows_a_replacement(conn):
+    fight_id = load_all(conn)
+    supplier = "SELECT fight_id, source FROM fight_stat_sources"
+    assert [tuple(r) for r in conn.execute(supplier)] == [(fight_id, "src")]
+
+    # A second source describing the same bout with identical statistics supplies nothing new.
+    load.upsert_fighter(conn, replace(FIGHTER_A, source="mirror", key="m-fa"))
+    load.upsert_fighter(conn, replace(FIGHTER_B, source="mirror", key="m-fb"))
+    load.upsert_event(conn, replace(EVENT, source="mirror", key="m-e1"))
+    mirrored = {**FIGHT.__dict__, "source": "mirror", "key": "m-f1", "event_key": "m-e1",
+                "fighter_a_key": "m-fa", "fighter_b_key": "m-fb"}
+    same = tuple(replace(s, fighter_key="m-" + s.fighter_key) for s in FIGHT.round_stats)
+    assert load.upsert_fight(conn, FightRecord(**{**mirrored, "round_stats": same})) == fight_id
+    assert [tuple(r) for r in conn.execute(supplier)] == [(fight_id, "src")]
+
+    # A correction from it replaces the statistics, and the supplier with them.
+    corrected = (replace(same[0], knockdowns=1), *same[1:])
+    load.upsert_fight(conn, FightRecord(**{**mirrored, "round_stats": corrected}))
+    assert [tuple(r) for r in conn.execute(supplier)] == [(fight_id, "mirror")]
+    assert conn.execute("SELECT sum(knockdowns) FROM fight_round_stats").fetchone()[0] == 1
+
+
+def test_link_event_points_a_second_source_at_an_event_without_touching_it(conn):
+    load_all(conn)
+    event_id = load.resolve(conn, "event", "src", "e1")
+    before = tuple(conn.execute("SELECT * FROM events").fetchone())
+    load.link_event(conn, "mirror", "9001", event_id)
+    assert load.resolve(conn, "event", "mirror", "9001") == event_id
+    assert tuple(conn.execute("SELECT * FROM events").fetchone()) == before

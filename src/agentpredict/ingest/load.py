@@ -22,8 +22,8 @@ from agentpredict import normalize
 from agentpredict.ingest.identity import find_fighter, name_key
 from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord, RoundStats
 
-__all__ = ["LoadError", "upsert_fighter", "upsert_event", "upsert_fight", "link_fighter", "resolve",
-           "owner"]
+__all__ = ["LoadError", "upsert_fighter", "upsert_event", "upsert_fight", "link_fighter",
+           "link_event", "resolve", "owner"]
 
 _STATUS_RANK = {"scheduled": 0, "cancelled": 1, "completed": 2}
 
@@ -178,6 +178,18 @@ def link_fighter(
     conn.execute(
         "INSERT INTO fighter_xref (source, source_key, fighter_id, matched_by) VALUES (?, ?, ?, ?)",
         (source, key, fighter_id, matched_by),
+    )
+
+
+def link_event(conn: sqlite3.Connection, source: str, key: str, event_id: int) -> None:
+    """Record that ``(source, key)`` identifies an existing event.
+
+    For a source that only adds to events we already hold: unlike
+    :func:`upsert_event` this never creates an event or changes its status.
+    """
+    conn.execute(
+        "INSERT INTO event_xref (source, source_key, event_id) VALUES (?, ?, ?)",
+        (source, key, event_id),
     )
 
 
@@ -407,4 +419,11 @@ def _replace_round_stats(conn, rec: FightRecord, fight_id: int, ids: dict[str, i
         f"INSERT INTO fight_round_stats (fight_id, fighter_id, {', '.join(_STAT_COLUMNS)}) "
         f"VALUES (?, ?, {', '.join('?' * len(_STAT_COLUMNS))})",
         rows,
+    )
+    # Statistics are replaced as a whole, so the bout has one supplier at a time.
+    conn.execute(
+        f"""INSERT INTO fight_stat_sources (fight_id, source, source_doc_id) VALUES (?, ?, ?)
+            ON CONFLICT (fight_id) DO UPDATE SET source = excluded.source,
+                source_doc_id = excluded.source_doc_id, updated_at = {_NOW}""",
+        (fight_id, rec.source, rec.doc_id),
     )

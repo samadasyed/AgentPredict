@@ -206,9 +206,9 @@ arrive with differences precomputed); a hosted model for routine content
 account and a balance that can lapse, which is how the legacy AI panel died).
 A hosted model remains an option under D-011 where someone pays for it.
 
-Open: the Ollama service and its model store belong to another project on
-this server. Depending on it needs the owner's say-so; the alternative is a
-separate user-level instance with its own model directory.
+The Ollama service and its model store belong to another project on this
+server. The owner agreed (2026-12-06) that the chosen model may stay in that
+store. Nothing else on that volume is ours to touch.
 
 ## D-013 — One hourly refresh pass under a user timer; the model is not refitted automatically
 
@@ -233,3 +233,35 @@ Rejected: cron (no per-run logs or overlap protection without more
 scripting); a long-running scheduler process (one more thing to keep
 alive); a container for the jobs (the platform has no service to isolate
 yet); refitting after every card.
+
+## D-014 — Statistics for new bouts come from a third-party mirror, as a second source
+
+**Status:** accepted by the owner, 2026-12-06
+
+Per-round statistics for bouts after the bootstrap file ends are read from
+fight-canon-db's published per-event JSON files. Wikipedia stays the owner
+of the schedule and of results (D-006, D-007); the mirror only adds
+statistics, the referee and the time format to bouts we already hold, and
+any disagreement about a result goes to the discrepancy queue.
+
+The owner chose this over two alternatives laid out in `DATA_SOURCES.md`:
+Wikipedia and Wikidata alone (clean, but the model's striking and grappling
+inputs would stop at 2026-11-21 and decay card by card), and a paid API
+that has no per-round figures at any tier.
+
+What this accepts: the mirror's figures originate from a site that blocks
+automated readers. We do not read that site and do not get around anything;
+we read files a third party publishes under an MIT licence, which covers
+its code and compilation and cannot clear the underlying figures. That is
+tolerable for a free site that stores facts with provenance. **It must be
+looked at again before the site charges anyone**, and the statistics must
+stay purgeable by source.
+
+What this risks: supply. The mirror is young and has one maintainer. If it
+stops, statistics for new bouts stop, the refresh pass reports it, and the
+model degrades slowly rather than failing. The Greco1899 files are the
+second supply of the same figures if they resume.
+
+Rejected: downloading the mirror's whole database (185 MB a day for a few
+kilobytes of new rows); creating bouts or fighters from the mirror (two
+sources able to create the same bout is how duplicates start).
