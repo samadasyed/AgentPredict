@@ -74,7 +74,13 @@ event, bout (forecasts, what moved the model, tale of the tape, market
 depth, ledger entries), fighter (rating history chart, statistics, every
 bout), division ratings, scoreboard, method (model, test record,
 calibration), search, sitemap. Light and dark themes, phone layout, strict
-content security policy, no third-party requests.
+content security policy, no third-party requests. Since then: report cards,
+a fighter index, feeds, odds-trend charts with a page that refreshes itself,
+and AI write-ups of each fight on the next card and of price moves, written
+by the local model from facts our code assembles and checked against them
+(D-015). The wording across the site was redone in plain language on
+2026-12-06 at the owner's request: fights, picks, "locked in", "scored", and
+the model is called the In-House AI Model.
 
 **Research on file.** Competitors and positioning, data sources and
 licensing (two reports), modeling prior art, an audit of the legacy system,

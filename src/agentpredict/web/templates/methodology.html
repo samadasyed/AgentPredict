@@ -56,6 +56,10 @@
 <h2 id="grading">Scoring</h2>
 <p>After each card everyone, the market included, is scored on the same fights. Accuracy is how often the favored side won. Log loss and the Brier score measure how close the percentages were: both reward being confident and right, and punish being confident and wrong. Draws, no contests and cancelled fights are left out for everyone.</p>
 
+<h2 id="analysis">AI analysis</h2>
+<p>A fight page may carry a short write-up of the prediction and, when a trusted market price has moved 4 points or more in a day, a note about the move. These are written by an AI language model that runs on our own server. It gets a sheet of facts put together by our code: the model’s pick, the market price, records and career stats. Every comparison is already worked out for it, and it is told to add nothing. It explains the numbers. It never makes or changes one.</p>
+<p>Our code checks every write-up before it goes up. Each number has to be on the fact sheet. Both fighters have to be named, and nobody who is not on the sheet. No betting advice, and no guessing at news. If a write-up fails, the AI tries again; after three failures we use a fixed template instead and label it. A note about a price move says we do not know why it moved unless our own data shows a reason, such as a change of opponent. No check catches everything, so each write-up is shown with the facts it was written from.</p>
+
 <h2 id="limits">What this is not</h2>
 <p>This is not betting advice, and the model does not beat the market. Published models rarely do. The goal is simpler: honest percentages, a record nobody can rewrite, and a fair comparison.</p>
 </article>

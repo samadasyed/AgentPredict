@@ -530,3 +530,97 @@ def test_only_pages_about_upcoming_fights_refresh_themselves(client):
     assert not live("/fighters/ali-alpha") and not live("/methodology")
     script = client.get("/static/site.js").text
     assert "data-live" in script and "visibilityState" in script
+
+
+def write_note(conn, key, kind, text, *, source="model", move=None, when=(2026, 12, 6, 9)):
+    """Store a note for a bout the way a pass would, from the bout's real facts."""
+    from agentpredict.analysis import basis, notes
+
+    now = datetime(*when, tzinfo=UTC)
+    fight_id = load.resolve(conn, "fight", "src", key)
+    model = {"model_tag": "fake:1", "seed": 7} if source == "model" else {}
+    with conn:
+        notes.store(conn, fight_id=fight_id, kind=kind, text=text, source=source,
+                    basis=basis.build(conn, fight_id, now=now, move=move), prompt_version="1",
+                    check={"passed": True}, now=now, **model)
+
+
+def test_bout_page_shows_the_notes_with_their_label_and_evidence(client, conn):
+    bout = "/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie"
+    assert "AI analysis" not in client.get(bout).text                    # nothing written yet
+    assert "Latest analysis" not in client.get("/").text
+
+    freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 5, 15)
+    start = int(datetime(2026, 12, 4, tzinfo=UTC).timestamp())
+    with conn:
+        conn.executemany("INSERT INTO market_price_history (market_id, t, price0) VALUES (1, ?, ?)",
+                         [(start + i * 3600, 0.30) for i in range(3)])
+    write_note(conn, "f4", "preview", "Ali Alpha is favoured. <script>alert(1)</script> A second sentence.")
+    page = client.get(bout).text
+    assert '<h2 id="ai">AI analysis</h2>' in page and "<h3>Preview " in page
+    assert page.index('id="trend"') < page.index('id="ai"') < page.index('id="tape"')
+    assert "Ali Alpha is favoured. &lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert(1)</script>" not in page                       # never marked safe
+    assert ("Written by AI from the numbers on this page as of Dec 6, 09:00 UTC. "
+            "It explains the prediction and never changes it") in page
+    assert "<h4>The facts behind it</h4>" in page
+    assert "<li>In-House AI Model (v1): Ali Alpha 81%, Cyríl Charlie 19% (locked in Dec 5, 15:00 UTC).</li>" in page
+    assert "<li>Polymarket: Ali Alpha 70%, Cyríl Charlie 30% as of Dec 6, 05:00 UTC.</li>" in page
+    assert "<li>Gap: the model is 11 points higher on Ali Alpha than the market.</li>" in page
+    assert 4 <= page.count("<li>", page.index('id="ai"'), page.index("Tale of the tape")) <= 6
+    assert "'unsafe-inline'" not in client.get(bout).headers["content-security-policy"]
+
+
+def test_a_template_note_says_so_and_a_move_note_comes_first(client, conn):
+    from agentpredict.analysis.basis import Move
+    from agentpredict.markets.history import PricePoint
+
+    bout = "/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie"
+    freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 5, 15)
+    write_note(conn, "f4", "preview", "An older preview.", when=(2026, 12, 6, 7))
+    write_note(conn, "f4", "preview", "The preview that stands.", source="template")
+    move = Move(PricePoint(datetime(2026, 12, 5, 10, tzinfo=UTC), 0.64),
+                PricePoint(datetime(2026, 12, 6, 9, 50, tzinfo=UTC), 0.70))
+    write_note(conn, "f4", "move", "The price moved. We do not know why.", move=move,
+               when=(2026, 12, 6, 10))
+    page = client.get(bout).text
+    assert page.index("<h3>Price move ") < page.index("<h3>Preview ")
+    assert "The preview that stands." in page and "An older preview." not in page
+    assert "Written automatically from the numbers on this page" in page
+    assert ("<li>Polymarket, Ali Alpha to win: 64% to 70%, 6 points in 24 hours "
+            "(Dec 5, 10:00 UTC to Dec 6, 09:50 UTC).</li>") in page
+    assert "<li>Why it moved: nothing in our data explains it.</li>" in page
+
+    conn.execute("UPDATE fights SET status = 'cancelled' WHERE fight_id = ?",
+                 (load.resolve(conn, "fight", "src", "f4"),))
+    conn.commit()
+    assert "AI analysis" not in client.get(bout).text                    # a bout that is off has no preview
+
+
+def test_home_lists_the_latest_notes_with_their_first_sentence(client, conn):
+    freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 5, 15)
+    freeze(conn, "f5", "model/v1", 0.4, 2026, 12, 5, 15)
+    write_note(conn, "f4", "preview", "Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1. More follows here.")
+    write_note(conn, "f5", "preview", "Bob <b>Bravo</b> meets Dan Delta. And more.", source="template",
+               when=(2026, 12, 6, 11))
+    home = client.get("/").text
+    assert '<h2 id="notes">Latest analysis</h2>' in home
+    newest = home.index('href="/events/ufc-3-next-card/bob-bravo-vs-dan-delta#ai">Bob Bravo vs. Dan Delta</a>')
+    assert newest < home.index('href="/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie#ai"')
+    assert "Preview · Dec 6, 11:00 UTC" in home
+    assert '<div class="first">Bob &lt;b&gt;Bravo&lt;/b&gt; meets Dan Delta.</div>' in home
+    assert '<div class="first">Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1.</div>' in home
+    assert "More follows here." not in home and "And more." not in home
+    assert 'id="analysis"' in client.get("/methodology").text
+
+
+def test_note_styles_use_no_colour_of_their_own():
+    from pathlib import Path
+
+    from agentpredict import web
+
+    css = (Path(web.__file__).parent / "static" / "site.css").read_text()
+    rules = css[css.index("/* written notes */"):css.index("/* tiles */")]
+    assert "#" not in rules and "rgb" not in rules                      # only the shared variables
+    for template in ("bout.html", "home.html"):
+        assert "style=" not in (Path(web.__file__).parent / "templates" / template).read_text()
