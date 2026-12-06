@@ -16,14 +16,25 @@ the legacy `ap-*` containers or serves anything publicly.
 | 5. Price series of each open market matched to a bout (one small request per market, only what is new) | `ap sync-prices` | reported, pass continues |
 | 6. Ratings shown on the site | `ap rate` | reported, pass continues |
 | 7. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
-| 8. Report cards for past cards whose results are in (a changed result adds a revision) | `ap grade` | reported, pass continues |
-| 9. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
+| 8. Written notes for the next card: price moves first, then previews, at most 3 a pass (local language model through Ollama; a template when it is unreachable, slow or fails the check) | `ap analyze` | reported, pass continues |
+| 9. Report cards for past cards whose results are in (a changed result adds a revision) | `ap grade` | reported, pass continues |
+| 10. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
 
-A pass takes about ten seconds. A second copy started while one is running
-exits immediately (`flock` on `data/refresh.lock`). Exit status: 0 all good,
-1 a step failed, 2 the ledger check failed.
+A pass takes about ten seconds when no note is due and up to a few minutes
+when notes are written (11 to 33 seconds for each attempt at one, at most
+three attempts a note, and no new note is started after five minutes). A
+second copy started while one is running exits immediately (`flock` on
+`data/refresh.lock`). Exit status: 0 all good, 1 a step failed, 2 the ledger
+check failed.
 
-Step 5 appends to the ledger only when a forecast is new or has moved by at
+Step 8 is the only step that uses the language model, and it never fails
+because of it: if Ollama does not answer within 120 seconds the note is
+written from a template and the model is left alone for the rest of the pass.
+A preview that fell back for that reason is tried again once it is six hours
+old. The Ollama service is shared with other users of this machine; requests
+are made one at a time and the model is released two minutes after the last.
+
+Step 7 appends to the ledger only when a forecast is new or has moved by at
 least 0.01, and never for a bout past its lock (12:00 UTC on the day of the
 card). When the ledger grows, one line is appended to
 `ledger/checkpoints.jsonl`. **That file only proves anything once it is
@@ -31,7 +42,9 @@ committed and pushed**: the timer does not commit or push.
 
 Settings (environment variables, all optional): `AP_DATA_DIR`,
 `AP_CHECKPOINTS`, `AP_SCHEDULE_MAX_AGE_MINUTES` (default 360),
-`AP_BACKUPS_KEPT` (default 14).
+`AP_BACKUPS_KEPT` (default 14), `AP_OLLAMA_URL` (default
+`http://127.0.0.1:11434`), `AP_ANALYSIS_MODEL` (default
+`gemma4:26b-a4b-it-qat`).
 
 ## The timer
 
