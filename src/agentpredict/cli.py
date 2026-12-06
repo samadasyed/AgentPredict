@@ -354,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
         "analyze", help="write the notes that are due: price moves, then previews (local model)")
     p.add_argument("--limit", type=int, default=3, metavar="N",
                    help="notes to write in this pass (default 3; each takes the language "
-                        "model 11 to 33 seconds)")
+                        "model about half a minute)")
     p.set_defaults(func=_cmd_analyze)
 
     p = sub.add_parser("verify-ledger", help="recompute the forecast ledger's hash chain")

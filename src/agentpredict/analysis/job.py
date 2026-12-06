@@ -11,8 +11,8 @@ What is due, in the order it is written:
 3. a second try at a preview that fell back to the template only because the
    language model could not be reached, once that template is six hours old.
 
-A pass writes at most ``limit`` notes, because each one is 11 to 33 seconds
-of a machine other people use; the rest wait for the next hour.
+A pass writes at most ``limit`` notes, because each one is about half a
+minute of a machine other people use; the rest wait for the next hour.
 
 Each note gets up to three attempts with different seeds. The first text to
 pass the check is stored; if none does, the template is stored with the

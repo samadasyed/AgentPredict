@@ -21,8 +21,9 @@ the legacy `ap-*` containers or serves anything publicly.
 | 10. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
 
 A pass takes about ten seconds when no note is due and up to a few minutes
-when notes are written (11 to 33 seconds for each attempt at one, at most
-three attempts a note, and no new note is started after five minutes). A
+when notes are written (measured at 31 to 35 seconds for each attempt at
+one, 46 when the model has to be loaded first; at most three attempts a note,
+and no new note is started after five minutes). A
 second copy started while one is running exits immediately (`flock` on
 `data/refresh.lock`). Exit status: 0 all good, 1 a step failed, 2 the ledger
 check failed.
