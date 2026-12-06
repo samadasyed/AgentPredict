@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [main, samad]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: v2 tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - name: Install
+        run: uv sync --frozen --extra model --extra web
+      - name: Lint
+        run: uv run ruff check src tests
+      - name: Test
+        run: uv run pytest -q
+      - name: Published ledger heads are never rewritten
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ops/check-checkpoints.sh "$BASE"
