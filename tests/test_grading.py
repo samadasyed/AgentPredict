@@ -191,3 +191,13 @@ def test_a_stuck_bout_does_not_hold_the_card_back_forever(conn):
     result(conn, 11, "b")                                       # it arrives later
     later = grading.grade_due(conn, now=datetime(2026, 12, 20, 9, 0, tzinfo=UTC))
     assert later.cards_stored == ["UFC 900 (revision 2)"]
+
+
+def test_cli_grades_and_prints_the_report(tmp_path, monkeypatch, capsys):
+    import json
+
+    from agentpredict import cli
+
+    monkeypatch.setenv("AP_DATA_DIR", str(tmp_path))
+    assert cli.main(["grade"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"cards_stored": [], "unchanged": 0, "waiting": []}

@@ -130,6 +130,17 @@ def _cmd_forecast(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_grade(args: argparse.Namespace) -> int:
+    from agentpredict import grading
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    report = grading.grade_due(conn)
+    print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def _cmd_verify_ledger(args: argparse.Namespace) -> int:
     from agentpredict import backup, ledger
 
@@ -303,6 +314,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--checkpoint", type=Path, metavar="FILE",
                    help="append the ledger head to this file (commit and push it to publish)")
     p.set_defaults(func=_cmd_forecast)
+
+    sub.add_parser(
+        "grade", help="store a report card for every past card whose results are in"
+    ).set_defaults(func=_cmd_grade)
 
     p = sub.add_parser("verify-ledger", help="recompute the forecast ledger's hash chain")
     p.add_argument("--checkpoints", type=Path, metavar="FILE",
