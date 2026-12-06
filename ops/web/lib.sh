@@ -10,6 +10,8 @@ old="${AP_OLD:-ap-dash}"                 # the legacy site's container
 new="${AP_NEW:-ap-web}"                  # the v2 site's container
 net="${AP_NET:-agentpredict_net}"        # the network the tunnel is on
 alias="${AP_ALIAS:-ap-dash}"             # the name the tunnel sends visitors to
+# The rest of the legacy stack, in the order it has to start.
+legacy="${AP_LEGACY-ap-engine ap-rag ap-gateway ap-pm ap-mma}"
 tunnel="${AP_TUNNEL-ap-tunnel}"          # empty: do not check a tunnel
 public_url="${AP_PUBLIC_URL-https://agentpredictmma.com}"   # empty: skip the outside check
 local_port="${AP_LOCAL_PORT:-8610}"      # the live site on this machine only
