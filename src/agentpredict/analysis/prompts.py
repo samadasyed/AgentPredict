@@ -13,7 +13,7 @@ from .notes import MOVE
 
 __all__ = ["PROMPT_VERSION", "messages"]
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 _RULES = """\
 Rules:
@@ -25,6 +25,7 @@ Rules:
 - Use each fighter's full name, spelled as on the sheet, the first time; after that the family name alone reads better. Prefer the name to he or she.
 - The forecast is our statistical model's. You do not have a forecast of your own: do not predict a winner, a method or a round, and do not change or soften the model's numbers.
 - No betting advice and none of its vocabulary: do not write bet, betting, lock, wager or units. Call the market "the market" or by its name.
+- State each fact once. Name the market (for example Polymarket) the first time it comes up.
 - Neutral and plain. No hype, no cliches, no guarantees. Do not address the reader. End on a fact, not on a summary of the matchup.
 - Output only the paragraph."""
 
