@@ -519,3 +519,16 @@ def test_price_history_shows_as_a_chart_on_the_bout_and_a_sparkline_on_the_card(
     assert "7-day trend" in home and home.count('class="spark"') == 1   # only the bout with a market
     assert f'href="{bout}#trend"' in home
     assert 'class="spark"' in client.get("/events/ufc-3-next-card").text
+
+
+def test_only_pages_about_upcoming_fights_refresh_themselves(client):
+    def live(path):
+        return 'data-live="60"' in client.get(path).text
+
+    assert live("/") and live("/events/ufc-3-next-card")
+    assert live("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie")
+    assert "data-live-status" in client.get("/").text
+    assert not live("/events/ufc-2-middle-card") and not live("/scoreboard")
+    assert not live("/fighters/ali-alpha") and not live("/methodology")
+    script = client.get("/static/site.js").text
+    assert "data-live" in script and "visibilityState" in script
