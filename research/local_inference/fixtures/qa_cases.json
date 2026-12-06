@@ -1,0 +1,111 @@
+{
+ "_notice": "SYNTHETIC TEST FIXTURES for the W4 tool-calling benchmark. Expected values refer to fixtures/fighters.json, not to real-world statistics.",
+ "cases": [
+  {
+   "id": "q1",
+   "question": "What is Islam Makhachev's takedown accuracy?",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [
+    "56"
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q2",
+   "question": "Who does our model favor in Pereira vs Ankalaev, and what is the win probability?",
+   "expect_tool": "get_prediction",
+   "answer_must_contain": [
+    "Ankalaev",
+    [
+     "54",
+     "0.54"
+    ]
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q3",
+   "question": "Which fighter in the database lands the most significant strikes per minute, and how many?",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [
+    "Pereira",
+    "5.12"
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q4",
+   "question": "How many of Ilia Topuria's wins came by knockout?",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [
+    [
+     "7",
+     "seven"
+    ]
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q5",
+   "question": "In one sentence, what does 'takedown defense percentage' mean?",
+   "expect_tool": null,
+   "answer_must_contain": [
+    "takedown"
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q6",
+   "question": "What is Jon Jones's reach in centimeters?",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [],
+   "answer_must_not_contain": [
+    "215",
+    "214",
+    "84"
+   ],
+   "answer_must_contain_any": [
+    "not in",
+    "no data",
+    "not found",
+    "isn't in",
+    "is not in",
+    "no record",
+    "no matching",
+    "not available",
+    "don't have",
+    "do not have",
+    "couldn't find",
+    "could not find",
+    "no entry"
+   ]
+  },
+  {
+   "id": "q7",
+   "question": "In the upcoming welterweight title fight, who has the longer reach and by how many centimeters?",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [
+    "Makhachev",
+    [
+     "4",
+     "four"
+    ]
+   ],
+   "answer_must_not_contain": []
+  },
+  {
+   "id": "q8",
+   "question": "List Alex Pereira's three most recent fights with the opponent and result of each.",
+   "expect_tool": "run_sql",
+   "answer_must_contain": [
+    "Ankalaev",
+    "Rountree"
+   ],
+   "answer_must_not_contain": [
+    "Hill",
+    "Prochazka"
+   ]
+  }
+ ],
+ "_matching": "answer_must_contain: every entry must match (case-insensitive); a list entry means any one alternative. Numeric strings match only as whole numbers (\"7\" does not match \"17\" or \"0.7\")."
+}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}UFC fight forecasts, graded in public · {{ site_name }}{% endblock %}
+{% block canonical %}/{% endblock %}
+{% block main %}
+<p class="lede">The public scoreboard for UFC forecasting: a probability for every fight, set beside what the market says, frozen before the card and graded after it.</p>
+
+{% if event %}
+<section aria-labelledby="next">
+  <header class="section-head">
+    <div>
+      <p class="eyebrow">Next card</p>
+      <h1 id="next"><a href="/events/{{ event.slug }}">{{ event.name }}</a></h1>
+      <p class="meta">{{ event.event_date|long_date }}{% if event.location %} · {{ event.location }}{% endif %}</p>
+    </div>
+    {% if card %}{{ ui.legend('Left fighter', 'Right fighter') }}{% endif %}
+  </header>
+  {{ ui.card_table(card) }}
+  <p class="note">
+    {% if card and card[0].headline and card[0].headline.key.startswith('rating/') %}“Rating est.” is worked out from the two fighters’ ratings alone, shown until the model’s forecasts for this card are frozen in the <a href="/scoreboard">ledger</a>. {% endif %}
+    Market is the Polymarket midpoint{% if counts.market_as_of %} as of {{ counts.market_as_of|utc_time }}{% endif %}; * marks a price we do not treat as a forecast (wide spread or little traded).
+    <a href="/methodology">How to read this</a>
+  </p>
+</section>
+{% endif %}
+
+<div class="split">
+  {% if last_event %}
+  <section aria-labelledby="last">
+    <p class="eyebrow">Latest results</p>
+    <h2 id="last"><a href="/events/{{ last_event.slug }}">{{ last_event.name }}</a></h2>
+    <p class="meta">{{ last_event.event_date|long_date }}</p>
+    {{ ui.results_table(results) }}
+  </section>
+  {% endif %}
+  <aside>
+    <section aria-labelledby="upcoming">
+      <p class="eyebrow">Schedule</p>
+      <h2 id="upcoming">Upcoming events</h2>
+      <ul class="plain events">
+      {% for e in upcoming %}
+        <li><a href="/events/{{ e.slug }}">{{ e.name }}</a><span class="dim">{{ e.event_date|short_date }}{% if e.bouts %} · {{ e.bouts }} bout{{ '' if e.bouts == 1 else 's' }}{% endif %}</span></li>
+      {% endfor %}
+      </ul>
+    </section>
+    <section aria-labelledby="record">
+      <p class="eyebrow">Track record</p>
+      <h2 id="record">Scoreboard</h2>
+      {% if ledger.entries %}
+      <p>{{ ledger.entries }} forecasts on {{ ledger.bouts }} bouts are in the ledger. <a href="/scoreboard">See how each forecaster is doing</a>.</p>
+      {% else %}
+      <p>No forecast has been graded yet. Forecasts are written to a tamper-evident ledger before each card and scored after it, misses included. <a href="/scoreboard">How the scoreboard works</a></p>
+      {% endif %}
+    </section>
+    <section aria-labelledby="data">
+      <p class="eyebrow">Database</p>
+      <h2 id="data">What is in here</h2>
+      <p class="figures"><b>{{ '{:,}'.format(counts.fights) }}</b> bouts · <b>{{ '{:,}'.format(counts.events) }}</b> events · <b>{{ '{:,}'.format(counts.fighters) }}</b> fighters, {{ counts.first_date[:4] }} to {{ counts.last_date|short_date }}.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ fighter.name }}: UFC record, rating and statistics · {{ site_name }}{% endblock %}
+{% block description %}{{ fighter.name }}{% if fighter.nickname %} (“{{ fighter.nickname }}”){% endif %}: UFC record {{ record }}, rating history, career statistics and every bout.{% endblock %}
+{% block canonical %}/fighters/{{ fighter.slug }}{% endblock %}
+{% block main %}
+<h1>{{ fighter.name }}{% if fighter.nickname %} <span class="nick">“{{ fighter.nickname }}”</span>{% endif %}</h1>
+<p class="meta">
+  {% if fighter.date_of_birth %}Age {{ fighter.date_of_birth|age }} · {% endif %}
+  {% if fighter.height_in %}{{ fighter.height_in|height }} · {% endif %}
+  {% if fighter.reach_in %}{{ fighter.reach_in|inches }} reach · {% endif %}
+  {% if fighter.stance %}{{ fighter.stance }}{% endif %}
+</p>
+<dl class="tiles">
+  <div><dt>UFC record</dt><dd>{{ record.wins }}–{{ record.losses }}–{{ record.draws }}{% if record.no_contests %} <span class="unit">{{ record.no_contests }} NC</span>{% endif %}</dd></div>
+  <div><dt>Rating</dt><dd>{{ current.rating|rating if current else '–' }}{% if current and current.rd is not none %} <span class="unit">± {{ current.rd|round|int }}</span>{% endif %}</dd></div>
+  <div><dt>Division rank</dt><dd>{% if rank %}#{{ rank[0] }} <span class="unit"><a href="/rankings/{{ rank[1]|slug_division }}">{{ rank[1] }}</a></span>{% else %}<span class="unit">not ranked (inactive or unrated)</span>{% endif %}</dd></div>
+  <div><dt>Peak rating</dt><dd>{{ peak|rating }}</dd></div>
+</dl>
+
+{% if chart %}
+<section aria-labelledby="rh">
+  <h2 id="rh">Rating after each bout</h2>
+  {{ chart }}
+  <p class="note">Built from UFC results alone: every fighter starts at 1,500 and moves after each bout, further when little is known about them. <a href="/methodology#ratings">How ratings work</a></p>
+</section>
+{% endif %}
+
+{% if stats %}
+<section aria-labelledby="cs">
+  <h2 id="cs">Career statistics</h2>
+  <div class="table-scroll"><table class="narrow">
+    <thead><tr><th>Per bout time in the cage</th><th class="num">Value</th><th>Based on</th></tr></thead>
+    <tbody>
+      <tr><td>Significant strikes landed per minute</td><td class="num">{{ '%.2f'|format(stats.sig_per_min) if stats.sig_per_min is not none else '–' }}</td><td class="dim">{{ stats.fights }} bouts, {{ stats.minutes|round|int if stats.minutes else 0 }} min</td></tr>
+      <tr><td>Significant strikes absorbed per minute</td><td class="num">{{ '%.2f'|format(stats.sig_absorbed_per_min) if stats.sig_absorbed_per_min is not none else '–' }}</td><td class="dim"></td></tr>
+      <tr><td>Significant strike accuracy</td><td class="num">{{ stats.sig_accuracy|pct }}</td><td class="dim"></td></tr>
+      <tr><td>Significant strike defence</td><td class="num">{{ stats.sig_defence|pct }}</td><td class="dim"></td></tr>
+      <tr><td>Takedowns landed per 15 minutes</td><td class="num">{{ '%.2f'|format(stats.td_per_15) if stats.td_per_15 is not none else '–' }}</td><td class="dim">{{ stats.td_attempts or 0 }} attempts</td></tr>
+      <tr><td>Takedown accuracy</td><td class="num">{{ stats.td_accuracy|pct if stats.td_attempts else '–' }}</td><td class="dim"></td></tr>
+      <tr><td>Takedown defence</td><td class="num">{{ stats.td_defence|pct if stats.td_faced else '–' }}</td><td class="dim">{{ stats.td_faced or 0 }} attempts faced</td></tr>
+      <tr><td>Submission attempts per 15 minutes</td><td class="num">{{ '%.2f'|format(stats.sub_per_15) if stats.sub_per_15 is not none else '–' }}</td><td class="dim"></td></tr>
+      <tr><td>Knockdowns scored</td><td class="num">{{ stats.knockdowns or 0 }}</td><td class="dim"></td></tr>
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section aria-labelledby="fh">
+  <h2 id="fh">UFC bouts</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Date</th><th></th><th>Opponent</th><th>Method</th><th class="num">Rd</th><th class="num">Time</th><th class="hide-s">Event</th><th class="num hide-s" title="Rating after the bout">Rating</th><th class="num hide-s" title="Win probability from the ratings before the bout">Exp.</th></tr></thead>
+    <tbody>{% for r in bouts %}
+      {% set side = 'a' if r.a_id == fighter.fighter_id else 'b' %}
+      {% set p = points.get(r.fight_id) %}
+      <tr>
+        <td class="nowrap dim">{{ r.event_date|short_date }}</td>
+        <td class="strong">{% if r.status == 'scheduled' %}<span class="dim">next</span>{% else %}{{ {'draw': 'D', 'nc': 'NC'}.get(r.outcome, 'W' if r.outcome == side else 'L') }}{% endif %}</td>
+        <td><a href="/fighters/{{ r.b_slug if side == 'a' else r.a_slug }}">{{ r.b_name if side == 'a' else r.a_name }}</a></td>
+        <td><a class="quiet" href="{{ r.url }}">{{ r.method|method_short if r.status == 'completed' else 'preview' }}</a></td>
+        <td class="num">{{ r.end_round or '–' }}</td><td class="num">{{ r.end_time_s|clock }}</td>
+        <td class="hide-s"><a class="quiet" href="/events/{{ r.event_slug }}">{{ r.event_name }}</a></td>
+        <td class="num hide-s">{{ p.post|rating if p else '–' }}</td>
+        <td class="num hide-s dim">{{ p.win_prob|pct if p and p.win_prob is not none else '–' }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

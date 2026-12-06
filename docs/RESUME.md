@@ -1,0 +1,159 @@
+# RESUME — exact current state
+
+> Update this file whenever state changes. A new session should be able to act
+> from this page alone, after checking it against `git status` and `git log`.
+
+## Current objective
+
+Transform agentpredictmma.com from a real-time odds relay into "the public
+scoreboard for UFC forecasting" (`docs/PRODUCT.md`): own database → ratings and
+a backtested model → frozen, hash-chained forecasts beside market prices →
+server-rendered site that grades everyone after each card.
+
+**UFC 335 (2026-12-12) is the first card that will be graded.** Model
+forecasts for every open bout and firm market prices are in the ledger, a
+timer keeps them current until the 12:00 UTC lock, and the ledger heads in
+`ledger/checkpoints.jsonl` are public on GitHub. New lines in that file
+become public only when they are committed **and pushed**: do that at the
+start of every session, and once more as close to the lock as possible.
+
+## Running on this machine (v2, development database)
+
+| What | How to see it | How to stop it |
+|---|---|---|
+| Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers agentpredict-refresh.timer`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` |
+
+Each pass (`ops/refresh.sh`, about ten seconds) verifies the ledger, syncs the
+schedule and prices, rebuilds ratings, issues forecasts, appends a checkpoint
+line when the ledger grew, and takes one verified snapshot a day into
+`data/backups/` (14 kept). It never commits or pushes. Details and restore
+steps: `ops/README.md`.
+
+**Session routine:** if `git status` shows `ledger/checkpoints.jsonl`
+modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
+
+No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
+
+## What exists on branch `samad` (327 tests green, ruff clean)
+
+| Area | Module | State |
+|---|---|---|
+| DB + migrations 0001–0007, 0010–0012 | `agentpredict.db` | done |
+| Raw store + polite fetcher | `rawstore`, `fetch` | done |
+| Loader with multi-source linking, ownership, discrepancy queue | `ingest.load` | done |
+| Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
+| Historical bootstrap (UFCStats-layout CSVs) | `ingest.ufcstats_csv`, `ap ingest-csv` | done |
+| Schedule + results from Wikipedia | `ingest.wikipedia`, `ingest.schedule_sync`, `ap sync-schedule` | done; runs hourly |
+| Polymarket archive | `markets.*`, `ap sync-markets` | done; runs hourly |
+| Ratings (Elo, Glicko-style), stored per bout | `ratings`, `ap rate` | done; runs hourly |
+| Features, models, walk-forward backtest vs the closing line | `modeling`, `ap load-odds` / `backtest` / `train` | done; audited for leakage (clean); numbers in `BENCHMARKS.md` |
+| Forecast ledger (append-only, hash chain) | `ledger` | done |
+| Forecast job | `forecasting`, `ap forecast [--dry-run] [--checkpoint FILE]` | done: model + firm market sources, re-issue on a move of 0.01, lock at 12:00 UTC |
+| Ledger check and backups | `backup`, `ap verify-ledger`, `ap backup` | done |
+| Unattended refresh | `ops/` | done; timer enabled |
+| CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | runs on push |
+| Website | `agentpredict.web`, `ap serve` | see below |
+| Grading | `web.queries.graded_forecasts` (read side) | scoreboard grades from the ledger on read; no stored report cards yet |
+| Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
+
+Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
+events, 9,027 completed + 49 scheduled fights, per-round statistics through
+2026-11-21, 10 Polymarket markets, 6,922 historical moneylines, rating tables,
+47,371 backtest forecasts, and the ledger. **The ledger lives only in this
+file and its snapshots: never rebuild over it.** To rebuild everything else on
+an empty database:
+`ap migrate && ap ingest-csv data/external/greco1899_scrape_ufc_stats && ap sync-schedule --page "UFC_Fight_Night:_Adesanya_vs._Kopylov" && ap sync-schedule && ap sync-markets && ap load-odds data/external/kaggle_mdabbert_ultimate_ufc/ufc-master.csv && ap rate && ap backtest && ap train`.
+Older hand-made copies: `data/scratch/pre_sync.sqlite`,
+`data/scratch/pre_model.sqlite` (no ledger). The trained model is
+`data/models/logistic-v1_2026-12-05.json`; it is not refitted automatically
+(D-013).
+
+Next free migration number: 0008 (0013 if it touches modeling tables).
+
+## Website (`src/agentpredict/web/`)
+
+FastAPI + Jinja2, no build step, no client framework. Pages: `/` (next card
+with forecast bars beside the market), `/events`, `/events/<slug>`,
+`/events/<slug>/<a>-vs-<b>` (one canonical order, the other redirects),
+`/fighters/<slug>`, `/rankings/<division>`, `/scoreboard`, `/methodology`,
+`/about`, `/search`, `/ledger.jsonl` (the whole ledger; `static/verify_ledger.py`
+re-hashes it with the standard library alone), plus `robots.txt`,
+`sitemap.xml`, `healthz`. Charts are
+server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
+
+- Forecast shown for a bout, in order of preference: the latest ledger entry
+  per forecaster issued before the lock → the live Polymarket view → a number
+  from the two ratings alone, labelled "Rating est." and never graded.
+- Ratings come from `fighter_current_rating` / `fighter_rating_history`
+  (`web/ratings.py`); a booked fighter is listed in the division of the next
+  bout.
+- The bout page shows the model's factor groups from the ledger entry's
+  `detail_json`.
+- `/methodology` computes the test record and calibration from
+  `backtest_forecasts` and states that the model loses to the market.
+
+Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
+
+Still to do on the site (order in `ROADMAP.md`): stored per-card report
+cards; fighter index; Atom feed and calendar file; a
+post-card home page; self-host or drop the IBM Plex typeface; dark-theme
+review of the remaining pages (bout and fighter pages checked with
+`scripts/shoot.py --dark`); supporter-tier "notify me" box (`PRODUCT.md`, not built).
+
+## Background agents
+
+None running. Finished and merged: modeling (35 commits), local-inference
+benchmark (13 commits), leakage audit (report folded into `BENCHMARKS.md`).
+The modeling agent's worktree `.claude/worktrees/agent-a31caa2a393807303` and
+its branch can be removed.
+
+## Next steps (in order)
+
+1. **UFC 335:** commit checkpoint lines as they appear; after the card
+   (results reach Wikipedia overnight), confirm the scoreboard grades model
+   and market, then build the stored report card (roadmap 3–4).
+2. Site items above (roadmap 5–7).
+3. Production packaging (roadmap 8). **No deploy without approval.**
+4. Statistics for new bouts once the owner picks a source (roadmap 10): the
+   model's striking and grappling inputs stop updating after 2026-11-21.
+5. Modeling follow-ups (roadmap 11–14).
+
+## Git
+
+- `samad` is pushed and merged into `main` through a pull request with a
+  merge commit, which is how this repository has always merged. Keep that
+  flow: commit on `samad`, push, pull request, merge. The owner approved
+  pushing and merging this work; ask again before a production deploy.
+- Never force-push.
+- The repository is **public**. Two things are deliberately not in it and
+  live in `data/private/` (gitignored): the security findings of the legacy
+  system audit, and one personal section of the owner's brief. Do not
+  publish either without the owner asking.
+- CI (`.github/workflows/ci.yml`) runs on every push: check its result
+  after pushing.
+
+## Production (legacy v1) — untouched
+
+Containers `ap-*` keep running. Known faults (details in
+`docs/research/system-audit.md`): Gemini credits exhausted since 2026-10-04
+(AI panel dead, `/health` green), gRPC reconnect loop, BallDontLie paid tier
+lapsed (live stats 401), stale card on the home page, no monitoring, 78%
+availability over the retained logs. Not being patched; v2 replaces it.
+
+## Pending approvals (ask the owner; do not act without a yes)
+
+1. (Done: pushed and merged.)
+2. Production cutover v1 → v2 when v2 is ready.
+3. Statistics for new fights: third-party mirrors vs clean-only (Wikipedia +
+   Wikidata) vs paid BALLDONTLIE, which has no per-round figures at any tier
+   (`DATA_SOURCES.md`).
+4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the
+   Pinecone plan is not billing (`COSTS.md`).
+5. Polymarket price redisplay: fine for a free site by common practice; get
+   written confirmation before monetising.
+6. Local language models: the benchmark pulled `gemma4:26b-a4b-it-qat`
+   (15.6 GB) through the shared Ollama service, whose model store is on the
+   StudyLoop volume. Keep it there, move to a separate instance, or delete it
+   (`ollama rm gemma4:26b-a4b-it-qat`) — D-012.
+7. Supporter tier: nothing is built; a waitlist box is the proposed first step.
+8. Any spending (none required so far; ranked options in `COSTS.md`).

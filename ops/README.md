@@ -1,0 +1,70 @@
+# Operations (v2 platform)
+
+How the v2 data stays current without anyone watching it. Nothing here touches
+the legacy `ap-*` containers or serves anything publicly.
+
+## The refresh pass
+
+`ops/refresh.sh` is one complete pass, safe to run by hand at any time:
+
+| Step | Command | On failure |
+|---|---|---|
+| 1. Check the ledger and every published head | `ap verify-ledger --checkpoints ledger/checkpoints.jsonl` | **stop, exit 2**: nothing is written to a ledger that does not verify |
+| 2. Schedule and results (Wikipedia; pages re-read at most every 6 h) | `ap sync-schedule --max-age-minutes 360` | reported, pass continues |
+| 3. Market prices (Polymarket) | `ap sync-markets` | reported, pass continues |
+| 4. Ratings shown on the site | `ap rate` | reported, pass continues |
+| 5. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
+| 6. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
+
+A pass takes about ten seconds. A second copy started while one is running
+exits immediately (`flock` on `data/refresh.lock`). Exit status: 0 all good,
+1 a step failed, 2 the ledger check failed.
+
+Step 5 appends to the ledger only when a forecast is new or has moved by at
+least 0.01, and never for a bout past its lock (12:00 UTC on the day of the
+card). When the ledger grows, one line is appended to
+`ledger/checkpoints.jsonl`. **That file only proves anything once it is
+committed and pushed**: the timer does not commit or push.
+
+Settings (environment variables, all optional): `AP_DATA_DIR`,
+`AP_CHECKPOINTS`, `AP_SCHEDULE_MAX_AGE_MINUTES` (default 360),
+`AP_BACKUPS_KEPT` (default 14).
+
+## The timer
+
+`ops/systemd/agentpredict-refresh.timer` runs the pass at seven minutes past
+every hour and once more at 11:50 UTC, so the last prices before the lock are
+in the ledger. It is a systemd *user* unit: no root, and it survives logout
+because lingering is enabled for this account. The unit files assume the
+repository is at `~/AgentPredict`.
+
+```bash
+ops/install-timer.sh                                   # link, enable, start
+systemctl --user list-timers agentpredict-refresh.timer
+journalctl --user -u agentpredict-refresh.service -n 50
+systemctl --user start agentpredict-refresh.service    # run one pass now
+ops/uninstall-timer.sh                                 # stop and remove
+```
+
+## Backups and restore
+
+Snapshots are `data/backups/agentpredict-<UTC timestamp>.sqlite`, made with
+SQLite's online backup and kept only if the ledger inside the copy verifies.
+The ledger is the one thing that cannot be rebuilt from a source, so these
+files matter more than anything else under `data/`.
+
+To restore: stop the timer, move the damaged `data/agentpredict.sqlite` aside
+(with its `-wal` and `-shm` files), copy a snapshot into its place, then run
+`ap verify-ledger --checkpoints ledger/checkpoints.jsonl`. If the newest
+checkpoint lines are missing from the restored ledger, the snapshot predates
+them: those forecasts are lost and the checkpoint file must say so in a new
+commit, never by editing old lines.
+
+Snapshots live on the same disk as the database. An off-machine copy is still
+to be arranged (see `docs/RESUME.md`).
+
+## If the ledger check fails
+
+The timer keeps running but writes nothing. Do not "fix" the ledger by hand.
+Compare the database with the newest snapshot in `data/backups/`, find out
+what changed it, and restore.

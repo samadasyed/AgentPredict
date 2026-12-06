@@ -27,3 +27,10 @@ __pycache__/
 *.pem
 *.key
 secrets/
+
+# Local data lake, model artifacts, and research scratch (reproducible from pipelines)
+data/
+*.sqlite
+*.sqlite-*
+*.duckdb
+.venv/

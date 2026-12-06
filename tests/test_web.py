@@ -1,0 +1,319 @@
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agentpredict import db, ledger
+from agentpredict.config import Settings
+from agentpredict.ingest import load
+from agentpredict.ingest.records import EventRecord, FighterRecord, FightRecord
+from agentpredict.ratings import store
+from agentpredict.web import charts, fmt
+from agentpredict.web.app import create_app
+
+TODAY = date(2026, 12, 6)
+
+
+def fighter(conn, key, name, **attrs):
+    return load.upsert_fighter(conn, FighterRecord("src", key, name, **attrs))
+
+
+@pytest.fixture
+def conn(tmp_path):
+    conn = db.connect(tmp_path / "agentpredict.sqlite")
+    db.migrate(conn)
+    with conn:
+        fighter(conn, "ali", "Ali Alpha", stance="Orthodox", height_in=70.0, nickname="The <b>Best</b>")
+        fighter(conn, "bob", "Bob Bravo", reach_in=72.0)
+        fighter(conn, "cy", "Cyríl Charlie")
+        fighter(conn, "dan", "Dan Delta")
+        load.upsert_event(conn, EventRecord("src", "e1", "UFC 1: Old Card", date(2026, 6, 1),
+                                            "Las Vegas"))
+        load.upsert_event(conn, EventRecord("src", "e2", "UFC 2: Middle Card", date(2026, 9, 1)))
+        load.upsert_event(conn, EventRecord("src", "e3", "UFC 3: Next Card", date(2026, 12, 12),
+                                            "Paris", status="scheduled"))
+        done = {"method": "KO/TKO", "end_round": 2, "end_time_s": 61,
+                "time_format": "3 Rnd (5-5-5)", "bout_label": "Lightweight Bout"}
+        load.upsert_fight(conn, FightRecord("src", "f1", "e1", "ali", "bob", outcome="a", **done))
+        load.upsert_fight(conn, FightRecord("src", "f2", "e1", "cy", "dan", outcome="b", **done))
+        load.upsert_fight(conn, FightRecord("src", "f3", "e2", "ali", "dan", outcome="a", **done))
+        load.upsert_fight(conn, FightRecord("src", "f4", "e3", "ali", "cy", status="scheduled",
+                                            card_position=1, bout_label="UFC Lightweight Title Bout",
+                                            time_format="5 Rnd (5-5-5-5-5)"))
+        load.upsert_fight(conn, FightRecord("src", "f5", "e3", "bob", "dan", status="scheduled",
+                                            card_position=2, bout_label="Lightweight Bout"))
+        f4 = load.resolve(conn, "fight", "src", "f4")
+        conn.execute(
+            """INSERT INTO markets (venue, venue_market_id, venue_slug, title, outcome0, outcome1,
+                                    fight_id, outcome0_is_a, first_seen_at, last_seen_at)
+               VALUES ('polymarket', 'c1', 'slug-1', 't', 'Cyril Charlie', 'Ali Alpha', ?, 0,
+                       '2026-12-06T00:00:00Z', '2026-12-06T00:00:00Z')""", (f4,))
+        conn.execute(
+            """INSERT INTO market_snapshots (market_id, observed_at, best_bid, best_ask, volume)
+               VALUES (1, '2026-12-06T05:00:00Z', 0.29, 0.31, 25000)""")
+    store.rebuild(conn, as_of=TODAY)
+    return conn
+
+
+@pytest.fixture
+def client(tmp_path, conn):
+    app = create_app(Settings(data_dir=tmp_path, user_agent="t"), base_url="https://example.test",
+                     today=lambda: TODAY)
+    return TestClient(app)
+
+
+def test_home_leads_with_the_next_card_and_its_numbers(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "UFC 3: Next Card" in page.text and "Rating est." in page.text
+    assert page.text.count('class="pbar') == 2                      # one bar per scheduled bout
+    assert ">70%<" in page.text                                     # market: 1 - 0.30, for Ali
+    assert "UFC 2: Middle Card" in page.text                        # latest results
+    assert "max-age=60" in page.headers["cache-control"]
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    assert page.headers["x-content-type-options"] == "nosniff"
+
+
+def test_event_pages_show_forecasts_or_results(client):
+    upcoming = client.get("/events/ufc-3-next-card")
+    assert "Ali Alpha" in upcoming.text and 'class="pbar' in upcoming.text
+    assert '"@type": "SportsEvent"' in upcoming.text
+    past = client.get("/events/ufc-1-old-card")
+    assert "def." in past.text and "KO/TKO" in past.text and 'class="pbar' not in past.text
+    assert client.get("/events/no-such-event").status_code == 404
+    assert "UFC 1: Old Card" in client.get("/events?year=2026").text
+
+
+def test_bout_page_has_one_canonical_address(client):
+    url = "/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie"
+    page = client.get(url)
+    assert page.status_code == 200
+    assert f'<link rel="canonical" href="https://example.test{url}">' in page.text
+    assert "Polymarket" in page.text and "Rating estimate" in page.text and "title bout" in page.text
+    assert "2–0–0" in page.text                                     # Ali's record before this bout
+    flipped = client.get("/events/ufc-3-next-card/cyril-charlie-vs-ali-alpha", follow_redirects=False)
+    assert (flipped.status_code, flipped.headers["location"]) == (301, url)
+    assert client.get("/events/ufc-3-next-card/ali-alpha-vs-nobody").status_code == 404
+
+
+def test_completed_bout_page_states_the_result(client):
+    page = client.get("/events/ufc-1-old-card/ali-alpha-vs-bob-bravo")
+    assert "<b>Ali Alpha</b> won by ko/tko" in page.text and "round 2 at 1:01" in page.text
+
+
+def freeze(conn, key, forecaster, prob_a, *when):
+    ledger.append(conn, fight_id=load.resolve(conn, "fight", "src", key), forecaster=forecaster,
+                  prob_a=prob_a, issued_at=datetime(*when, tzinfo=UTC))
+    conn.commit()
+
+
+def test_ledger_forecast_replaces_the_rating_estimate(client, conn):
+    freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 8, 15)
+    freeze(conn, "f4", "model/v1", 0.2, 2026, 12, 12, 18)           # after the lock: ignored
+    page = client.get("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie")
+    assert "Model v1" in page.text and "frozen Dec 8, 15:00 UTC" in page.text
+    assert ">81%<" in page.text and "results-only baseline" not in page.text
+    assert "Ledger entries" in page.text
+
+
+def test_scoreboard_grades_only_forecasts_frozen_before_the_lock(client, conn):
+    assert "Nothing has been graded yet" in client.get("/scoreboard").text
+    # Ali beat Dan on 2026-09-01 (bout f3).
+    freeze(conn, "f3", "model/v1", 0.8, 2026, 8, 30, 12)
+    freeze(conn, "f3", "market/polymarket", 0.4, 2026, 9, 1, 11)
+    freeze(conn, "f3", "model/v1", 0.99, 2026, 9, 2, 0)             # after the fight: must not count
+    page = client.get("/scoreboard").text
+    assert "0.223" in page                                          # -ln(0.8), not -ln(0.99)
+    assert page.index("Model v1") < page.index(">Polymarket<")      # sorted by log loss
+    assert "100.0%" in page and "0.0%" in page
+
+
+def test_fighter_page(client):
+    page = client.get("/fighters/ali-alpha")
+    assert page.status_code == 200 and "2–0–0" in page.text
+    assert "The &lt;b&gt;Best&lt;/b&gt;" in page.text and "<b>Best</b>" not in page.text
+    assert 'class="chart rating-chart"' in page.text and "next" in page.text
+    assert '<meta name="robots" content="noindex">' not in page.text
+    thin = client.get("/fighters/bob-bravo")                        # one completed bout
+    assert '<meta name="robots" content="noindex">' in thin.text
+    assert client.get("/fighters/nobody").status_code == 404
+
+
+def test_rankings_and_unknown_division(client):
+    page = client.get("/rankings/lightweight")
+    assert page.status_code == 200
+    assert page.text.index("Ali Alpha") < page.text.index("Dan Delta") < page.text.index("Bob Bravo")
+    assert client.get("/rankings").status_code == 200
+    assert client.get("/rankings/openweight").status_code == 404
+
+
+def test_search_ignores_accents_and_is_not_indexed(client):
+    page = client.get("/search", params={"q": "cyril"})
+    assert "Cyríl Charlie" in page.text and '<meta name="robots" content="noindex">' in page.text
+    assert "Nothing matches" in client.get("/search", params={"q": "zzzz"}).text
+    assert "UFC 2: Middle Card" in client.get("/search", params={"q": "middle"}).text
+    hostile = client.get("/search", params={"q": '"><script>alert(1)</script>'})
+    assert "<script>alert(1)</script>" not in hostile.text
+
+
+def test_machine_readable_endpoints(client):
+    robots = client.get("/robots.txt").text
+    assert "Disallow: /search" in robots and "Sitemap: https://example.test/sitemap.xml" in robots
+    sitemap = client.get("/sitemap.xml").text
+    assert "https://example.test/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie" in sitemap
+    assert "/fighters/ali-alpha<" in sitemap and "/fighters/bob-bravo<" not in sitemap
+    assert client.get("/healthz").json()["status"] == "ok"
+    assert client.get("/nowhere").status_code == 404
+    css = client.get("/static/site.css", params={"v": "x"})
+    assert "immutable" in css.headers["cache-control"]
+
+
+def test_probability_formatting():
+    assert (fmt.pct(0.999), fmt.pct(0.001), fmt.pct(0.585), fmt.pct(None)) == ("99%", "1%", "58%", "–")
+    assert fmt.gloss(0.62) == "about 3 in 5" and fmt.gloss(0.5) == "about 1 in 2"
+    assert fmt.gloss(0.67) == "about 2 in 3" and fmt.gloss(0.97) == "a near certainty"
+    assert fmt.height(70) == "5′10″" and fmt.clock(61) == "1:01" and fmt.money(25000) == "$25K"
+
+
+def test_bars_escape_names_and_keep_shares_in_range():
+    bar = str(charts.prob_bar(0.58, 'A "x" <y>', "B"))
+    assert "&lt;y&gt;" in bar and "<y>" not in bar and 'width="58.0%"' in bar
+    assert 'width="99.0%"' in str(charts.prob_bar(1.0, "A", "B"))
+    block = str(charts.prob_block(0.95, "A", "B"))
+    assert ">95%<" in block and ">5%<" not in block                 # too narrow to label
+    assert str(charts.prob_bar(None, "A", "B")).startswith("<span")
+
+
+def test_ratings_come_from_the_stored_tables(client, conn):
+    from agentpredict.web.ratings import Ratings
+
+    ratings = Ratings(conn)
+    ali, bob, cy, dan = (conn.execute("SELECT fighter_id FROM fighters WHERE slug = ?",
+                                      (slug,)).fetchone()[0]
+                         for slug in ("ali-alpha", "bob-bravo", "cyril-charlie", "dan-delta"))
+    assert ratings.rating(ali) > 1500 > ratings.rating(bob)
+    assert ratings.peak(ali) == ratings.rating(ali)
+    history = ratings.history(ali)
+    assert len(history) == 2
+    first = min(history.values(), key=lambda point: point.fight_id)
+    assert first.pre == 1500 and first.win_prob == pytest.approx(0.5)
+    assert ratings.predict(ali, cy) > 0.5 > ratings.predict(cy, ali)
+    assert ratings.predict(ali, 999_999) > 0.5              # an unrated newcomer starts at 1,500
+    ranked = ratings.rankings("Lightweight")
+    assert [row.fighter_id for row in ranked][0] == ali and len(ranked) == 4
+    assert all(row.booked for row in ranked)
+    assert ratings.rank_of(ali) == (1, "Lightweight") and ratings.rank_of(999_999) is None
+
+
+def test_a_booked_fighter_is_listed_in_the_division_of_the_next_bout(conn):
+    from agentpredict.web.ratings import Ratings
+
+    conn.execute("UPDATE fights SET weight_class = 'Welterweight' "
+                 "WHERE status = 'scheduled' AND fight_id = "
+                 "(SELECT MAX(fight_id) FROM fights WHERE status = 'scheduled')")
+    conn.execute("UPDATE fighter_current_rating SET is_active = 0")
+    conn.commit()
+    ratings = Ratings(conn)
+    assert len(ratings.rankings("Welterweight")) == 2       # the two fighters moving up
+    assert len(ratings.rankings("Lightweight")) == 2        # booked, so listed despite the layoff
+
+
+def test_bout_page_shows_what_moved_the_model(client, conn):
+    key = "f4"
+    fight_id = load.resolve(conn, "fight", "src", key)
+    ledger.append(conn, fight_id=fight_id, forecaster="model/logistic-v1", prob_a=0.62,
+                  detail={"factors": {"Ratings": 0.61, "Age": -0.2, "Reach and height": 0.004}},
+                  issued_at=datetime(2026, 12, 6, 7, 0, tzinfo=UTC))
+    conn.commit()
+
+    page = client.get("/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie").text
+
+    assert "What moves the model" in page
+    ratings_row, age_row, reach_row = (page.index(name) for name in
+                                       ("<td>Ratings</td>", "<td>Age</td>",
+                                        "<td>Reach and height</td>"))
+    assert ratings_row < age_row < reach_row                 # largest effect first
+    assert 'aria-label="toward Ali Alpha"' in page and 'aria-label="toward Cyríl Charlie"' in page
+    assert 'aria-label="no lean"' in page and "15 pts" in page and "5 pts" in page
+
+
+def test_factor_bars_grow_from_the_centre_toward_the_favoured_side():
+    toward_a = charts.factor_bar(0.4, 0.8, "A", "B")
+    toward_b = charts.factor_bar(-0.8, 0.8, "A", "B")
+    assert 'class="fa" x="25.0%"' in toward_a and 'width="25.0%"' in toward_a
+    assert 'class="fb" x="50%"' in toward_b and 'width="50.0%"' in toward_b
+    assert "<rect" not in charts.factor_bar(0.001, 0.8, "A", "B")
+    assert 'width="50.0%"' in charts.factor_bar(3.0, 0.8, "A & <b>", "B")      # clipped
+    assert "A &amp; &lt;b&gt;" in charts.factor_bar(3.0, 0.8, "A & <b>", "B")
+
+
+def test_methodology_reports_the_backtest_including_the_loss_to_the_market(client, conn):
+    assert "How it has done in testing" not in client.get("/methodology").text   # nothing stored
+
+    fights = [row[0] for row in conn.execute(
+        "SELECT fight_id FROM fights WHERE status = 'completed' ORDER BY fight_id")]
+    conn.execute("UPDATE events SET event_date = '2024-06-01' WHERE slug = 'ufc-1-old-card'")
+    conn.execute("UPDATE events SET event_date = '2025-09-01' WHERE slug = 'ufc-2-middle-card'")
+    for fight_id in fights:
+        for model, prob in (("model/logistic-v1", 0.7), ("model/glicko", 0.55),
+                            ("market/close", 0.8)):
+            conn.execute("INSERT INTO backtest_forecasts (fight_id, model, prob_a) "
+                         "VALUES (?, ?, ?)", (fight_id, model, prob))
+    conn.commit()
+
+    from agentpredict.web import queries
+    development, blind = queries.backtest_record(conn)
+    assert (development.title, blind.title) == ("Development", "Blind test")
+    assert [row.n for row in development.all_bouts] == [2, 2]       # f1 (a won), f2 (b won)
+    assert development.all_bouts[0].accuracy == 0.5
+    assert [row.label for row in blind.priced] == ["Closing betting line", "Model"]
+    assert blind.priced[0].log_loss < blind.priced[1].log_loss      # f3: a won, market at 0.8
+
+    page = client.get("/methodology").text
+    assert "The model does not beat the betting market" in page
+    assert page.count('class="chart calibration"') == 2 and "Blind test" in page
+
+
+def test_the_downloaded_ledger_verifies_with_the_public_script(client, conn, tmp_path):
+    import runpy
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import agentpredict.web
+
+    script = Path(agentpredict.web.__file__).parent / "static" / "verify_ledger.py"
+    verifier = SimpleNamespace(**runpy.run_path(str(script)))      # leaves no bytecode behind
+
+    freeze(conn, "f4", "model/logistic-v1", 0.6123456789, 2026, 12, 6, 7)
+    freeze(conn, "f4", "market/polymarket", 0.7, 2026, 12, 6, 8)
+    first, head = (entry.entry_hash for entry in ledger.entries(conn))
+
+    response = client.get("/ledger.jsonl")
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    lines = response.text.splitlines()
+    assert len(lines) == 2 and '"prob_a": "0.612346"' in lines[0]
+    assert '"fighter_a": "Ali Alpha"' in lines[0]
+
+    assert verifier.verify(lines, [first]) == (2, head)
+    with pytest.raises(ValueError, match="content does not match"):
+        verifier.verify([lines[0].replace("0.612346", "0.912346"), lines[1]])
+    with pytest.raises(ValueError, match="does not follow"):
+        verifier.verify([lines[1]])
+    with pytest.raises(ValueError, match="not in this ledger"):
+        verifier.verify(lines, ["f" * 64])
+
+    saved = tmp_path / "ledger.jsonl"
+    saved.write_text(response.text, encoding="utf-8")
+    assert verifier.main([str(saved), "--expect", first]) == 0
+    assert verifier.main([str(saved), "--expect", "0" * 64]) == 1
+    assert "/ledger.jsonl" in client.get("/scoreboard").text
+
+
+def test_a_folder_among_the_static_files_does_not_break_the_site(tmp_path, conn, monkeypatch):
+    from agentpredict.web import app as web_app
+
+    static = tmp_path / "web" / "static"
+    (static / "__pycache__").mkdir(parents=True)
+    (static / "site.css").write_text("body{}")
+    monkeypatch.setattr(web_app, "HERE", tmp_path / "web")
+    assert len(web_app._asset_version()) == 10

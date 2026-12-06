@@ -1,0 +1,12 @@
+You extract structured facts about MMA fighters from a news paragraph. Return one JSON object that follows the provided schema. Use only what the paragraph states.
+
+Field rules:
+- fighter_name: full name (no nickname) of the fighter the news event is about; null if event_type is "none".
+- event_type: "injury" (any injury, including one disclosed after the fact), "weight_miss", "camp_change" (fighter actually moved gym/coach), "suspension", or "none" (no such event, or the paragraph denies it).
+- body_part: one lowercase word for the injured body part (e.g. "knee"); null if not an injury.
+- severity: "minor", "moderate", "severe", or "unknown" if not an injury or not stated.
+- bout_status: status of that fighter's scheduled bout: "on" (proceeds with the same opponent), "off" (cancelled or fighter withdrew, no replacement named), "changed" (proceeds with a replacement), "unknown" (no bout scheduled or not stated).
+- weight_missed_by_lbs: pounds over the limit as a number; null if no weight miss.
+- old_camp / new_camp: gym names for a camp change; otherwise null.
+- replacement_opponent: full name of the replacement fighter if one is named; otherwise null.
+- source_confidence: "confirmed" (official or on-record statement), "reported" (reported by media, not officially announced), "rumor" (unnamed sources, explicitly unconfirmed).

@@ -1,0 +1,63 @@
+{% macro fighter_link(slug, name) %}<a href="/fighters/{{ slug }}">{{ name }}</a>{% endmacro %}
+
+{# The card table: one row per scheduled bout, one bar per row. #}
+{% macro card_table(card, show_event=false) %}
+{% set lead = card[0].headline if card else none %}
+<div class="table-scroll">
+<table class="card">
+  <thead>
+    <tr>
+      <th class="r name">Fighter</th>
+      <th class="num">{{ 'Model' if lead and lead.key.startswith('model/') else 'Rating est.' }}</th>
+      <th class="bar"><span class="sr">Split</span></th>
+      <th class="num l"></th>
+      <th class="name">Fighter</th>
+      <th class="hide-s">Division</th>
+      <th class="num" title="Polymarket price for the fighter on the left">Market</th>
+      <th class="num hide-s" title="Left fighter: our number minus the market's, in percentage points">Gap</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for b in card %}
+    {% set h = b.headline %}{% set m = b.market %}
+    <tr>
+      <td class="r name na"><a href="{{ b.url }}">{{ b.a_name }}</a></td>
+      <td class="num strong pa">{{ h.prob_a|pct if h else '–' }}</td>
+      <td class="bar">{{ prob_bar(h.prob_a if h else none, b.a_name, b.b_name) }}</td>
+      <td class="num strong l pb">{{ (1 - h.prob_a)|pct if h else '–' }}</td>
+      <td class="name nb"><a href="{{ b.url }}">{{ b.b_name }}</a></td>
+      <td class="hide-s dim">{{ b.weight_class or 'Catchweight' }}{% if b.is_title_fight %} · title{% endif %}</td>
+      <td class="num mk{% if m and not m.firm %} dim{% endif %}"{% if m and m.note %} title="{{ m.note }}"{% endif %}>{{ m.prob_a|pct if m else '–' }}{% if m and not m.firm %}<span class="flag" aria-label="{{ m.note }}">*</span>{% endif %}</td>
+      <td class="num hide-s">{% if h and m and m.firm %}{{ ((h.prob_a - m.prob_a) * 100)|signed }}{% else %}<span class="dim">–</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro results_table(card) %}
+<div class="table-scroll">
+<table class="results">
+  <thead><tr><th>Winner</th><th></th><th>Opponent</th><th>Method</th><th class="num">Rd</th><th class="num">Time</th><th class="hide-s">Division</th></tr></thead>
+  <tbody>
+  {% for b in card %}
+    {% set a_first = b.outcome != 'b' %}
+    <tr>
+      <td class="strong">{% if a_first %}{{ fighter_link(b.a_slug, b.a_name) }}{% else %}{{ fighter_link(b.b_slug, b.b_name) }}{% endif %}</td>
+      <td class="dim verb">{% if b.status != 'completed' %}vs.{% elif b.outcome == 'draw' %}drew{% elif b.outcome == 'nc' %}NC{% else %}def.{% endif %}</td>
+      <td>{% if a_first %}{{ fighter_link(b.b_slug, b.b_name) }}{% else %}{{ fighter_link(b.a_slug, b.a_name) }}{% endif %}</td>
+      <td><a href="{{ b.url }}" class="quiet">{{ b.method|method_short if b.status == 'completed' else '–' }}</a></td>
+      <td class="num">{{ b.end_round or '–' }}</td>
+      <td class="num">{{ b.end_time_s|clock }}</td>
+      <td class="hide-s dim">{{ b.weight_class or 'Catchweight' }}{% if b.is_title_fight %} · title{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro legend(a, b) %}
+<div class="legend" aria-hidden="true"><span><i class="sw fa"></i>{{ a }}</span><span>{{ b }}<i class="sw fb"></i></span></div>
+{% endmacro %}

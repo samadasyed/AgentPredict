@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ site_name }}{% endblock %}</title>
+<meta name="description" content="{% block description %}Frozen UFC fight forecasts beside prediction-market prices, graded in public after every card.{% endblock %}">
+{% if noindex %}<meta name="robots" content="noindex">{% endif %}
+<link rel="canonical" href="{{ base_url }}{% block canonical %}{{ canonical or '' }}{% endblock %}">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/static/site.css?v={{ asset_version }}">
+<script src="/static/site.js?v={{ asset_version }}" defer></script>
+{% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap topbar">
+    <a class="wordmark" href="/">AgentPredict<span> MMA</span></a>
+    <nav aria-label="Main">
+      <a href="/events"{% if section == 'events' %} aria-current="page"{% endif %}>Events</a>
+      <a href="/rankings"{% if section == 'rankings' %} aria-current="page"{% endif %}>Ratings</a>
+      <a href="/scoreboard"{% if section == 'scoreboard' %} aria-current="page"{% endif %}>Scoreboard</a>
+      <a href="/methodology"{% if section == 'methodology' %} aria-current="page"{% endif %}>Method</a>
+    </nav>
+    <form class="search" action="/search" role="search">
+      <label class="sr" for="q">Search fighters and events</label>
+      <input id="q" name="q" type="search" placeholder="Search fighters, events" value="{{ q or '' }}" autocomplete="off">
+    </form>
+  </div>
+</header>
+<main id="main" class="wrap">
+{% block main %}{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Forecasts are information, not betting advice, and nothing here is a guarantee. Prediction markets and sportsbooks are for adults only where legal. If gambling is a problem for you, call 1-800-GAMBLER.</p>
+    <p>Schedule and results from <a href="https://en.wikipedia.org/wiki/List_of_UFC_events">Wikipedia</a> (CC BY-SA 4.0). Market prices from <a href="https://polymarket.com">Polymarket</a>. Not affiliated with the UFC. <a href="/methodology">How this works</a> · <a href="/about">About</a></p>
+    <p><button type="button" class="link" id="theme-toggle" hidden>Switch theme</button></p>
+  </div>
+</footer>
+</body>
+</html>

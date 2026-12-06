@@ -1,0 +1,14 @@
+[Unit]
+Description=AgentPredict: sync schedule and prices, issue forecasts, back up
+Documentation=file:%h/AgentPredict/ops/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/AgentPredict
+ExecStart=%h/AgentPredict/ops/refresh.sh
+# Exit 1 means one step failed and the rest ran; the next pass retries it.
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
