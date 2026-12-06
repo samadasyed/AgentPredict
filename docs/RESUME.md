@@ -36,10 +36,12 @@ steps: `ops/README.md`.
 modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 The public site is the container `ap-web` (image
-`localhost/agentpredict-web:live`, built from commit 396c115), also
+`localhost/agentpredict-web:live`; `podman ps` shows the build it runs), also
 reachable on this machine at `127.0.0.1:8610`. It reads the same database
 the timers write, so data changes show up by themselves; **code and wording
-changes do not until a release** (`ops/web/release.sh`, owner's approval).
+changes do not until a release** (`ops/web/build.sh`, then
+`ops/web/release.sh --yes-switch-production`; allowed for merged work,
+and the owner must be notified of what was released).
 For development, `ap serve` starts a copy of the working tree on
 127.0.0.1:8600; none is left running.
 
@@ -148,9 +150,12 @@ its branch can be removed.
    is the first real report card, built so far only on made-up results.
 2. Production: switched to v2 on 2026-12-06 13:47 local (19:47 UTC) with
    the owner's approval. Watch the first days: `podman logs --since 1h
-   ap-web`, the refresh journal, and the public `/healthz`. Open: an
-   off-machine backup, alerts, and stopping the five unused legacy
-   containers (each needs the owner).
+   ap-web`, the refresh journal, and the public `/healthz`.
+   **On or after 2026-12-10, if v2 has been healthy:**
+   `ops/web/retire-legacy.sh --yes-switch-production` (the owner said yes
+   to stopping the idle legacy containers after a few quiet days), then
+   notify him. Open: an off-machine backup (he asked how big it is: about
+   4 MB a copy compressed; waiting for where it should go) and alerts.
 3. What is left of roadmap 7.
 4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
    booked fighters have no height, reach or birth date.
@@ -180,9 +185,10 @@ patched.
 ## Pending approvals (ask the owner; do not act without a yes)
 
 1. (Done: pushed and merged.)
-2. (Done 2026-12-06: the owner said "Switch it".) Still to ask: stopping
-   the five unused legacy containers after a few quiet days; whether site
-   releases need a yes each time or may be made as work is merged.
+2. (Done 2026-12-06: the owner said "Switch it". Same day: releases of
+   merged work may be made without asking if he is notified of what was
+   released; the idle legacy containers may be stopped after a few quiet
+   days.)
 3. (Decided 2026-12-06: third-party mirror, D-014. Look at the licensing
    again before the site charges anyone.)
 4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the
