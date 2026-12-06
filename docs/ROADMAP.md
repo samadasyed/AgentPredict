@@ -29,10 +29,11 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    Open Font License). Dark theme checked on the home, bout, fighter,
    report and method pages. Left: the dark theme on the events, ratings,
    scoreboard and search pages, and a pass with a screen reader.
-8. Production packaging: one container or one user service for the site
-   behind the existing tunnel, the refresh timer, off-machine backup of the
-   database, a health check that alerts when a pass fails or the site is
-   down. Cutover needs the owner.
+8. Production packaging: the site container and the switch, release and
+   rollback scripts are built and rehearsed (`ops/web/`, `ops/README.md`).
+   **The switch itself waits for the owner's yes.** Left: off-machine backup
+   of the database, and a health check that alerts when a pass fails or the
+   site is down (both need the owner to name where copies and alerts go).
 9. CI: tests, lint and the checkpoint check run on every push
    (`.github/workflows/ci.yml`).
 

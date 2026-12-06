@@ -1,0 +1,19 @@
+# The v2 website: a read-only FastAPI app over the SQLite database that the
+# refresh timers on the host keep current. Built by ops/web/build.sh.
+FROM docker.io/library/python:3.13-slim AS build
+RUN pip install --no-cache-dir uv
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+# Exactly the locked versions; the package itself is installed, not linked.
+RUN uv sync --frozen --no-dev --extra web --no-editable
+
+FROM docker.io/library/python:3.13-slim
+COPY --from=build /app/.venv /app/.venv
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    AP_DATA_DIR=/data \
+    AP_BASE_URL=https://agentpredictmma.com
+EXPOSE 80
+CMD ["ap", "serve", "--host", "0.0.0.0", "--port", "80"]
