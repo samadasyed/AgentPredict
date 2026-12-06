@@ -98,7 +98,10 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
         response = await call_next(request)
         for name, value in _SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if request.url.path.startswith("/static/") and request.query_params.get("v"):
+        path = request.url.path
+        # Versioned by query string, or a font file, whose name changes if its bytes ever do.
+        if path.startswith("/static/fonts/") or (path.startswith("/static/")
+                                                 and request.query_params.get("v")):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
