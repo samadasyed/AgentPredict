@@ -223,6 +223,8 @@ def test_check_accepts_a_note_that_sticks_to_the_facts(conn):
     ("Stone is 2–0–0", "Stone is a safe bet at 2–0–0", "betting language: bet"),
     ("Stone is 2–0–0", "Stone is a lock at 2–0–0", "betting language: lock"),
     ("Rivers has the longer", "After an injury in camp, Rivers has the longer", "speculation: injury"),
+    ("Rivers has the longer", "With a striking advantage, Rivers has the longer",
+     "claim about a fighter from a factor: advantage"),
     ("Stone is 2–0–0", "He is 2–0–0", "wrong pronoun: he"),
     ("gives Ada Stone 62% against Bea Rivers at 38%", "favours Ada Stone over Bea Rivers",
      "does not state the model's forecast"),

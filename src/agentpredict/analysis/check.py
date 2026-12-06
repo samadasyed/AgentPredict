@@ -9,7 +9,8 @@ number. So nothing it writes is trusted. A note passes only if
 * it names both fighters in full and no person or place the sheet does not,
   and uses no pronoun of the wrong gender;
 * it is 60 to 140 words of prose, with no field names, JSON or markdown;
-* it gives no betting advice and does not speculate about news or injuries;
+* it gives no betting advice, does not speculate about news or injuries, and does
+  not say a fighter has an advantage or an edge;
 * it states what it was asked to state: the model's forecast, and for a price
   move the two prices and, when our data shows no cause, that the cause is
   not known.
@@ -43,7 +44,7 @@ _NUMBER_WORDS = {
 }
 # Capitalised words that are not facts about anyone.
 _PLAIN_CAPITALS = {
-    "UFC", "MMA", "UTC", "KO", "TKO", "NC", "Polymarket", "Octagon", "January", "February", "March",
+    "UFC", "MMA", "UTC", "KO", "TKO", "NC", "AI", "Polymarket", "Octagon", "January", "February", "March",
     "April", "May", "June", "July", "August", "September", "October", "November", "December",
     "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 }
@@ -57,6 +58,9 @@ _SPECULATION = re.compile(
 _PRONOUNS = {"M": re.compile(r"\b(she|her|hers|herself)\b", re.IGNORECASE),
              "F": re.compile(r"\b(he|him|his|himself)\b", re.IGNORECASE)}
 _MARKUP = re.compile(r"[{}\[\]`*#|<>]|\w_\w|\"\s*:|^\s*[-•]\s", re.MULTILINE)
+# A factor turned into a claim about a fighter ("his striking advantage"): the factor can
+# lean toward the fighter with less of the thing, so the words are banned outright.
+_CLAIMS = re.compile(r"\b(advantages?|edges?|superior\w*|more experienced?)\b", re.IGNORECASE)
 # "We do not know why": a sentence about the cause that also says no.
 _CAUSE = re.compile(r"\b(cause[sd]?|reasons?|why|explain\w*|explanation|accounts? for)\b",
                     re.IGNORECASE)
@@ -174,6 +178,8 @@ def check(text: str, basis: dict) -> Check:
                  dict.fromkeys(m.group(0).lower() for m in _BETTING.finditer(text))]
     problems += [f"speculation: {word}" for word in
                  dict.fromkeys(m.group(0).lower() for m in _SPECULATION.finditer(text))]
+    problems += [f"claim about a fighter from a factor: {word}" for word in
+                 dict.fromkeys(m.group(0).lower() for m in _CLAIMS.finditer(text))]
     if (wrong := _PRONOUNS.get(basis["bout"]["gender"])) and (found := wrong.search(text)):
         problems.append(f"wrong pronoun: {found.group(0).lower()}")
     problems += _required_problems(text, basis)
