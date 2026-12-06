@@ -119,6 +119,9 @@ table.card .name { font-weight: 600; width: 19%; }
 table.card .bar { width: 26%; min-width: 96px; padding-left: 4px; padding-right: 4px; vertical-align: middle; }
 table.card td.num.strong { width: 1%; font-size: 15px; }
 table.tape { table-layout: fixed; max-width: 760px; }
+td.miss { color: var(--ink-2); }
+td.miss .x { margin-right: 0.35em; color: var(--ink-3); }
+table.report td.num { white-space: nowrap; }
 table.tape th.c { font-weight: 400; color: var(--ink-2); font-size: 13px; width: 34%; }
 table.tape thead th { font-size: 14px; color: var(--ink); }
 table.tape td { font-weight: 550; }

@@ -96,5 +96,6 @@ and a benchmark of local language models on this server
 - Nothing is deployed: production is still the legacy stack.
 - Statistics for new bouts depend on one young third-party mirror (D-014).
   Eleven booked debutants still have no height, reach or birth date.
-- No stored report cards, no alerting, no off-machine backup, no CI.
+- No alerting and no off-machine backup. Report cards are built and tested
+  but none is real until the first graded card.
 - The live record is empty until the first card is graded.

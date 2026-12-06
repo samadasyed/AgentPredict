@@ -19,11 +19,11 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from agentpredict import db
+from agentpredict import db, grading
 from agentpredict.config import Settings, load_settings
 from agentpredict.evaluation import metrics
 
-from . import charts, fmt, queries
+from . import charts, fmt, queries, reportcard
 from .ratings import Ratings
 
 HERE = Path(__file__).parent
@@ -63,7 +63,10 @@ class Site:
         self.env.filters.update(fmt.FILTERS)
         self.env.globals.update(
             site_name=SITE_NAME, divisions=DIVISIONS, prob_bar=charts.prob_bar,
-            prob_block=charts.prob_block, factor_bar=charts.factor_bar, asset_version=_asset_version(), base_url=self.base_url)
+            prob_block=charts.prob_block, factor_bar=charts.factor_bar,
+            miss_text=reportcard.miss_text, chance=reportcard.chance,
+            asset_version=_asset_version(),
+            base_url=self.base_url)
 
     def today(self) -> date:
         return self._today() if self._today else date.today()
@@ -141,8 +144,18 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             ratings = Ratings(conn)
             card = queries.event_bouts(conn, ratings, row["event_id"])
             return site.render("event.html", event=row, card=card,
+                               has_report=grading.latest(conn, row["event_id"]) is not None,
                                cancelled=queries.cancelled_bouts(conn, ratings, row["event_id"]),
                                jsonld=_event_jsonld(site, row, card))
+
+    @app.get("/events/{slug}/report", response_class=HTMLResponse)
+    def report(request: Request, slug: str):
+        with site.connect() as conn:
+            row = queries.event_by_slug(conn, slug)
+            card = grading.latest(conn, row["event_id"]) if row is not None else None
+            if card is None:
+                return not_found(request, "report card")
+            return site.render("report.html", report=reportcard.view(card), max_age=300)
 
     @app.get("/events/{slug}/{pair}", response_class=HTMLResponse)
     def bout(request: Request, slug: str, pair: str):
@@ -242,7 +255,12 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
                     if len(items) >= 50 else None,
                 })
             rows.sort(key=lambda r: r["log_loss"])
+            cards = [{"event": c.body["event"],
+                      "results": [(queries._label(f["forecaster"]), reportcard.tally(f))
+                                  for f in c.body["forecasters"]]}
+                     for c in grading.index(conn)]
             return site.render("scoreboard.html", rows=rows, ledger=queries.ledger_summary(conn),
+                               cards=cards,
                                entries=queries.ledger_entries(conn, limit=50))
 
     # ── everything else ─────────────────────────────────────────────────────
@@ -285,6 +303,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             urls += [f"/rankings/{fmt.slug_division(d)}" for d in DIVISIONS]
             urls += [f"/events/{r[0]}" for r in conn.execute(
                 "SELECT slug FROM events WHERE status <> 'cancelled' ORDER BY event_date DESC")]
+            urls += [f"/events/{c.body['event']['slug']}/report" for c in grading.index(conn)]
             urls += [f"/events/{r[0]}/{r[1]}-vs-{r[2]}" for r in conn.execute(
                 """SELECT e.slug, a.slug, b.slug FROM fights f JOIN events e USING (event_id)
                    JOIN fighters a ON a.fighter_id = f.fighter_a_id

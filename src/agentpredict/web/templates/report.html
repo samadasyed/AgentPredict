@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% set section = 'scoreboard' %}
+{% set event = report.card.body.event %}
+{% block title %}{{ event.name }} report card: forecasts against results · {{ site_name }}{% endblock %}
+{% block description %}How every forecast frozen before {{ event.name }} did against the results, bout by bout.{% endblock %}
+{% block canonical %}/events/{{ event.slug }}/report{% endblock %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/events">Events</a> › <a href="/events/{{ event.slug }}">{{ event.name }}</a> › <span>Report card</span></nav>
+<p class="eyebrow">Report card</p>
+<h1>{{ event.name }}</h1>
+<p class="meta">{{ event.date|long_date }} · graded {{ report.card.created_at|utc_time }}{% if report.card.revision > 1 %} · revision {{ report.card.revision }}, after a result changed{% endif %}</p>
+<div class="prose">
+{% for sentence in report.sentences %}<p{% if loop.first %} class="lede"{% endif %}>{{ sentence }}</p>{% endfor %}
+</div>
+
+{% if report.forecasters %}
+<h2>The card in numbers</h2>
+<div class="table-scroll"><table class="narrow">
+  <thead><tr><th>Forecaster</th><th class="num">Winners picked</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
+  <tbody>{% for f in report.forecasters %}<tr><td class="strong">{{ f.label }}</td><td class="num">{{ f.picked }}</td><td class="num">{{ '%.3f'|format(f.log_loss) }}</td><td class="num">{{ '%.3f'|format(f.brier) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2>Bout by bout</h2>
+<div class="table-scroll"><table class="report">
+  <thead><tr><th>Winner</th><th class="hide-s"></th><th>Opponent</th><th class="hide-s">Method</th>{% for key, label in report.columns %}<th class="num" title="The chance {{ label }} gave the winner before the card">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for b in report.bouts %}
+    <tr>
+      <td class="strong">{{ ui.fighter_link(b.winner.slug, b.winner.name) }}</td>
+      <td class="dim verb hide-s">def.</td>
+      <td>{{ ui.fighter_link(b.loser.slug, b.loser.name) }}</td>
+      <td class="hide-s"><a href="{{ b.url }}" class="quiet">{{ b.method|method_short }}{% if b.end_round %} R{{ b.end_round }}{% endif %}</a></td>
+      {% for key, label in report.columns %}{% set p = b.on_winner.get(key) %}<td class="num{% if p is none %} dim{% elif p < 0.5 %} miss{% else %} strong{% endif %}">{% if p is none %}–{% else %}{% if p < 0.5 %}<span class="x" aria-hidden="true">×</span><span class="sr">missed: </span>{% endif %}{{ chance(p) }}{% endif %}</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="note">Each figure is the chance that forecaster gave the eventual winner, taken from its last ledger entry before {{ report.card.body.lock|utc_time }}. Under 50% is a miss, marked ×. A dash means it issued no forecast for that bout.</p>
+{% endif %}
+
+{% if report.misses %}
+<h2>Biggest misses</h2>
+<ul class="plain">{% for m in report.misses %}<li><a href="{{ m.url }}" class="quiet">{{ miss_text(m) }}</a></li>{% endfor %}</ul>
+{% endif %}
+
+{% if report.ungraded %}
+<h2>Not graded</h2>
+<ul class="plain">{% for b in report.ungraded %}<li>{{ b.a.name }} vs. {{ b.b.name }} <span class="dim">{{ b.why_not }}</span></li>{% endfor %}</ul>
+<p class="note">A bout without a winner is scored for nobody.</p>
+{% endif %}
+
+{% if report.entries %}
+<h2>The ledger entries behind this card</h2>
+<div class="table-scroll"><table>
+  <thead><tr><th>Bout</th><th>Forecaster</th><th class="hide-s">Issued</th><th class="num">Left fighter</th><th class="hide-s">Entry hash</th></tr></thead>
+  <tbody>{% for e in report.entries %}<tr><td><a href="{{ e.url }}">{{ e.a }} vs. {{ e.b }}</a></td><td>{{ e.forecaster }}</td><td class="nowrap dim hide-s">{{ e.issued_at|utc_time }}</td><td class="num">{{ '%.1f%%'|format(e.prob_a * 100) }}</td><td class="mono hide-s">{{ e.entry_hash[:16] }}…</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="note">Each hash is in <a href="/ledger.jsonl">the public ledger</a>, which you can <a href="/scoreboard">check yourself</a>. This card’s own fingerprint: <span class="mono nowrap">{{ report.card.sha256[:16] }}…</span></p>
+{% endif %}
+{% endblock %}

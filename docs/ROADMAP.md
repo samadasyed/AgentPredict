@@ -10,14 +10,16 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    lock (running under the refresh timer).
 2. Publish the ledger head before the card: commit and push
    `ledger/checkpoints.jsonl` whenever it has new lines.
-3. After the card: results sync, the scoreboard grades model and market on
-   the same bouts, and a per-card report page says what happened in plain
-   words (template, no language model).
+3. After the card: results sync, the refresh pass stores the report card
+   (`ap grade`), and the scoreboard and `/events/<slug>/report` show model
+   and market on the same bouts. Built and tested on made-up results; the
+   first real one is UFC 335. Read it the morning after and fix what reads
+   badly.
 
 ## Next: a site worth switching the domain to
 
-4. Report cards per event, stored, with the model-versus-market comparison
-   and the biggest misses. Linkable, one per card.
+4. Report cards per event: done (stored with revisions, template wording,
+   linked from the event page, the scoreboard and the sitemap).
 5. Fighter index and division pages that cover every rated fighter; Atom
    feed and calendar file for upcoming cards. (The ledger download and its
    verification script are done.)

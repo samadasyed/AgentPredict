@@ -17,6 +17,7 @@
 {% if not card %}
 <p>No bouts have been announced for this event yet.</p>
 {% elif done %}
+{% if has_report %}<p><a href="/events/{{ event.slug }}/report"><b>Report card</b></a>: how the forecasts frozen before this card did against these results.</p>{% endif %}
 {{ ui.results_table(card) }}
 {% else %}
 {{ ui.card_table(card) }}
