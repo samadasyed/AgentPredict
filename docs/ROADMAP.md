@@ -34,13 +34,11 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 
 ## Then: better forecasts
 
-10. Statistics for new bouts. The model's striking and grappling inputs come
-    from a file that stops at the last import; new results arrive from
-    Wikipedia without per-round statistics. Until the owner picks a source
-    (`DATA_SOURCES.md`), fighters' rates go stale one card at a time. This is
-    the largest known threat to forecast quality.
-11. Pre-UFC records for debutants (Wikipedia record tables), where the model
-    is weakest.
+10. Statistics for new bouts: done (`ap sync-stats`, D-014). What is left
+    is watching the supply: the pass lists bouts still waiting, and nothing
+    alerts yet when that list stops shrinking (item 8).
+11. Pre-UFC records and measurements for debutants (Wikipedia record tables
+    and infoboxes), where the model is weakest and the mirror cannot help.
 12. Confidence that widens with uncertainty (E-009 follow-up), and a
     market-aware blend published as its own forecaster, since it is the only
     thing that has beaten the closing line in testing.
