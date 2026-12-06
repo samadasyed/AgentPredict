@@ -268,7 +268,7 @@ sources able to create the same bout is how duplicates start).
 
 ## D-015 — Odds charts and AI analysis come back, built on what v2 already stores
 
-**Status:** accepted (owner asked for both on 2026-12-06); charts built, analysis in progress
+**Status:** accepted (owner asked for both on 2026-12-06); both built
 
 The legacy dashboard's two best-liked features were its odds-trend graphs and
 the AI notes that appeared when a fight's odds moved. Both return, without
@@ -292,7 +292,15 @@ the machinery that made the old system fragile and costly.
   never sets or changes a probability (D-004), every number in its text is
   checked against those facts, and a template version is stored when the
   check fails or the model is unavailable. Each note is labelled as machine
-  written and shows its evidence.
+  written and shows its evidence. As built (`agentpredict.analysis`): the
+  model reads a sheet of labelled lines, not JSON; a number passes only if it
+  is printed on that sheet (a percentage as a percentage, points as points);
+  a move is measured from the later of 24 hours ago or where the last move
+  note ended; a preview is rewritten when the pick, the price or the
+  opponent changes or a trusted price first appears; at most three notes a
+  pass, three attempts a note. The check cannot catch a right number on the
+  wrong thing or a claim with no number in it, which is why the facts are
+  shown beside the text.
 
 Rejected: reviving the legacy pipeline (pollers, gRPC, ring buffer,
 websocket, hosted model, vector database: the audit's findings stand);

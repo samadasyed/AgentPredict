@@ -24,9 +24,11 @@ start of every session, and once more as close to the lock as possible.
 | Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers 'agentpredict-*'`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` (removes both) |
 | Price timer: every ten minutes, acts only from the day before a card to the day after | `journalctl --user -u agentpredict-prices.service -n 30` | same |
 
-Each pass (`ops/refresh.sh`, about ten seconds) verifies the ledger, syncs the
-schedule, statistics and prices, rebuilds ratings, issues forecasts, appends a checkpoint
-line when the ledger grew, stores report cards for finished cards, and takes one verified snapshot a day into
+Each pass (`ops/refresh.sh`, about ten seconds, a few minutes when notes
+are written) verifies the ledger, syncs the schedule, statistics and prices,
+rebuilds ratings, issues forecasts, appends a checkpoint line when the ledger
+grew, writes up to three AI notes with the local model, stores report cards
+for finished cards, and takes one verified snapshot a day into
 `data/backups/` (14 kept). It never commits or pushes. Details and restore
 steps: `ops/README.md`.
 
@@ -35,11 +37,11 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (398 tests green, ruff clean)
+## What exists on branch `samad` (454 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
-| DB + migrations 0001–0012 | `agentpredict.db` | done |
+| DB + migrations 0001–0014 | `agentpredict.db` | done |
 | Raw store + polite fetcher | `rawstore`, `fetch` | done |
 | Loader with multi-source linking, ownership, discrepancy queue | `ingest.load` | done |
 | Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
@@ -57,7 +59,8 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | CI | `.github/workflows/ci.yml`, `ops/check-checkpoints.sh` | runs on push |
 | Website | `agentpredict.web`, `ap serve` | see below |
 | Grading | `grading`, `ap grade`, `web.reportcard` | report card per finished card, stored append-only with revisions (`report_cards`); page at `/events/<slug>/report`; scoreboard totals are still computed from the ledger on read |
-| Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
+| AI analysis notes (D-015) | `analysis` (`basis`, `facts`, `check`, `prompts`, `ollama`, `job`, `notes`), `ap analyze [--limit N]`, `web.analysis` | done; runs in every pass. A preview per fight on the next card and a note when a trusted price moves 4 points in a day; the local model writes from a fact sheet, code checks every number, a template is the fallback. Table `analyses` is append-only. Changing `prompts.py` or `facts.sheet` needs `PROMPT_VERSION` bumped; stored notes are not rewritten by a bump |
+| Local language-model benchmark | `research/local_inference/` | done; routing in D-012 |
 
 Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
 events, 9,027 completed + 49 scheduled fights, per-round statistics kept
@@ -71,7 +74,7 @@ Older hand-made copies: `data/scratch/pre_sync.sqlite`,
 `data/models/logistic-v1_2026-12-05.json`; it is not refitted automatically
 (D-013).
 
-Next free migration number: 0014 (reserved for the analysis notes, D-015).
+Next free migration number: 0015.
 
 ## Website (`src/agentpredict/web/`)
 
@@ -88,7 +91,7 @@ server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
 - Forecast shown for a bout, in order of preference: the latest ledger entry
   per forecaster issued before the lock → the live Polymarket view → a number
-  from the two ratings alone, labelled "Rating est." and never graded.
+  from the two ratings alone, labelled "Ratings only" and never graded.
 - Ratings come from `fighter_current_rating` / `fighter_rating_history`
   (`web/ratings.py`); a booked fighter is listed in the division of the next
   bout.
@@ -107,6 +110,16 @@ Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
   then the next card leads again.
 - The typeface (IBM Plex Sans, Open Font License) is served from
   `static/fonts/`; nothing loads from another host.
+- Bout pages show the AI notes between the odds trend and the tale of the
+  tape, each with the facts it was written from; the home page lists the
+  latest five.
+- **Wording.** The owner asked for plain language everywhere (2026-12-06).
+  What a visitor reads says fight (not bout), pick or prediction (not
+  forecast), locked in (not frozen), scored (not graded), the record and
+  fingerprint (not ledger and hash), US spelling. The model is the
+  "In-House AI Model" (`queries.MODEL_NAME`); the method page still says it
+  is a logistic regression. Code, tables and these docs keep the old terms.
+  The light and dark switch is an icon button in the header.
 
 Still to do on the site (order in `ROADMAP.md`): dark-theme check of the
 events, ratings, scoreboard and search pages (`scripts/shoot.py --dark`); a
@@ -116,7 +129,8 @@ not built).
 ## Background agents
 
 None running. Finished and merged: modeling (35 commits), local-inference
-benchmark (13 commits), leakage audit (report folded into `BENCHMARKS.md`).
+benchmark (13 commits), leakage audit (report folded into `BENCHMARKS.md`),
+AI analysis (15 commits).
 The modeling agent's worktree `.claude/worktrees/agent-a31caa2a393807303` and
 its branch can be removed.
 

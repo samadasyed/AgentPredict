@@ -52,7 +52,9 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 14. Price history: done for open markets (`ap sync-prices`, charts on bout
     pages, D-015). Left: backfilling closed markets from 2024 on, so past
     bouts get a chart and the market can be graded at several horizons.
-15. AI analysis notes written by the local model (D-015): in progress.
+15. AI analysis notes written by the local model (D-015): done (`ap analyze`,
+    in every refresh pass). Left: a command to rewrite stored notes after a
+    prompt change; a look at a real price-move note when one happens.
 
 ## Later: content and revenue
 
