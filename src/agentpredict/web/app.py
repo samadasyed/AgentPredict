@@ -23,7 +23,7 @@ from agentpredict import db, grading
 from agentpredict.config import Settings, load_settings
 from agentpredict.evaluation import metrics
 
-from . import charts, fmt, queries, reportcard
+from . import charts, feeds, fmt, queries, reportcard
 from .ratings import Ratings
 
 HERE = Path(__file__).parent
@@ -192,6 +192,16 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
 
     # ── fighters ────────────────────────────────────────────────────────────
 
+    @app.get("/fighters", response_class=HTMLResponse)
+    def fighters(letter: str = ""):
+        with site.connect() as conn:
+            everyone = queries.fighter_index(conn)
+        letters = sorted({f.letter for f in everyone})
+        letter = letter.lower() if letter.lower() in letters else (letters[0] if letters else "a")
+        return site.render("fighters.html", letter=letter, letters=letters or ["a"],
+                           total=len(everyone), max_age=300,
+                           fighters=[f for f in everyone if f.letter == letter])
+
     @app.get("/fighters/{slug}", response_class=HTMLResponse)
     def fighter(request: Request, slug: str):
         with site.connect() as conn:
@@ -231,7 +241,7 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             return not_found(request, "division")
         with site.connect() as conn:
             ratings = Ratings(conn)
-            rows = ratings.rankings(division)[:50]
+            rows = ratings.rankings(division)
             fighters = queries.fighters_by_ids(conn, [r.fighter_id for r in rows])
             return site.render("rankings.html", division=division, rows=rows, fighters=fighters,
                                canonical=f"/rankings/{division_slug}")
@@ -292,6 +302,22 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             "Cache-Control": "public, max-age=60",
             "Content-Disposition": 'attachment; filename="ledger.jsonl"'})
 
+    @app.get("/feed.xml")
+    def feed():
+        with site.connect() as conn:
+            body = feeds.atom(conn, base_url=site.base_url, site_name=SITE_NAME, today=site.today())
+        return Response(body, media_type="application/atom+xml",
+                        headers={"Cache-Control": "public, max-age=900"})
+
+    @app.get("/calendar.ics")
+    def calendar():
+        with site.connect() as conn:
+            body = feeds.calendar(conn, base_url=site.base_url, site_name=SITE_NAME,
+                                  today=site.today())
+        return Response(body, media_type="text/calendar; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=900",
+                                 "Content-Disposition": 'inline; filename="ufc-cards.ics"'})
+
     @app.get("/robots.txt", response_class=PlainTextResponse)
     def robots():
         return f"User-agent: *\nAllow: /\nDisallow: /search\n\nSitemap: {site.base_url}/sitemap.xml\n"
@@ -299,7 +325,9 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
     @app.get("/sitemap.xml")
     def sitemap():
         with site.connect() as conn:
-            urls = ["/", "/events", "/scoreboard", "/methodology", "/about"]
+            urls = ["/", "/events", "/fighters", "/scoreboard", "/methodology", "/about"]
+            urls += [f"/fighters?letter={letter}" for letter in sorted(
+                {f.letter for f in queries.fighter_index(conn)} - {"#"})[1:]]
             urls += [f"/rankings/{fmt.slug_division(d)}" for d in DIVISIONS]
             urls += [f"/events/{r[0]}" for r in conn.execute(
                 "SELECT slug FROM events WHERE status <> 'cancelled' ORDER BY event_date DESC")]

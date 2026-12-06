@@ -34,7 +34,7 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (379 tests green, ruff clean)
+## What exists on branch `samad` (382 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -76,9 +76,11 @@ Next free migration number: 0013.
 FastAPI + Jinja2, no build step, no client framework. Pages: `/` (next card
 with forecast bars beside the market), `/events`, `/events/<slug>`,
 `/events/<slug>/<a>-vs-<b>` (one canonical order, the other redirects),
-`/fighters/<slug>`, `/rankings/<division>`, `/scoreboard`, `/methodology`,
+`/events/<slug>/report` (stored report card), `/fighters` (index by family
+name), `/fighters/<slug>`, `/rankings/<division>`, `/scoreboard`, `/methodology`,
 `/about`, `/search`, `/ledger.jsonl` (the whole ledger; `static/verify_ledger.py`
-re-hashes it with the standard library alone), plus `robots.txt`,
+re-hashes it with the standard library alone), `/feed.xml`, `/calendar.ics`,
+plus `robots.txt`,
 `sitemap.xml`, `healthz`. Charts are
 server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
@@ -95,8 +97,7 @@ server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
 Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
 
-Still to do on the site (order in `ROADMAP.md`): fighter index; Atom feed and calendar file; a
-post-card home page; self-host or drop the IBM Plex typeface; dark-theme
+Still to do on the site (order in `ROADMAP.md`): a post-card home page; self-host or drop the IBM Plex typeface; dark-theme
 review of the remaining pages (bout and fighter pages checked with
 `scripts/shoot.py --dark`); supporter-tier "notify me" box (`PRODUCT.md`, not built).
 

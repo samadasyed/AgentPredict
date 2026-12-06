@@ -331,6 +331,52 @@ def career_stats(conn: sqlite3.Connection, fighter_id: int) -> dict | None:
     }
 
 
+@dataclass(frozen=True)
+class IndexedFighter:
+    slug: str
+    name: str
+    nickname: str | None
+    letter: str                 # first letter of the family name, lower case; '#' if none
+    sort_key: str
+    wins: int
+    losses: int
+    draws: int
+    no_contests: int
+    last_fought: str | None
+    next_bout: str | None
+
+
+def fighter_index(conn: sqlite3.Connection) -> list[IndexedFighter]:
+    """Every fighter with a bout on record, ordered by family name, with their UFC record."""
+    rows = conn.execute(
+        """WITH p AS (
+               SELECT fighter_a_id AS fighter_id, event_id, status, outcome,
+                      outcome = 'a' AS won, outcome = 'b' AS lost FROM fights
+               UNION ALL
+               SELECT fighter_b_id, event_id, status, outcome, outcome = 'b', outcome = 'a' FROM fights)
+           SELECT f.slug, f.name, f.nickname, f.name_key,
+                  SUM(p.status = 'completed' AND p.won) AS wins,
+                  SUM(p.status = 'completed' AND p.lost) AS losses,
+                  SUM(p.status = 'completed' AND p.outcome = 'draw') AS draws,
+                  SUM(p.status = 'completed' AND p.outcome = 'nc') AS no_contests,
+                  MAX(CASE WHEN p.status = 'completed' THEN e.event_date END) AS last_fought,
+                  MIN(CASE WHEN p.status = 'scheduled' THEN e.event_date END) AS next_bout
+           FROM fighters f JOIN p USING (fighter_id) JOIN events e USING (event_id)
+           WHERE p.status <> 'cancelled'
+           GROUP BY f.fighter_id""").fetchall()
+    out = []
+    for r in rows:
+        tokens = (r["name_key"] or name_key(r["name"])).split()
+        family = tokens[-1] if tokens else ""
+        letter = family[0] if family[:1].isalpha() else "#"
+        out.append(IndexedFighter(
+            r["slug"], r["name"], r["nickname"], letter, f"{family} {' '.join(tokens[:-1])}",
+            r["wins"] or 0, r["losses"] or 0, r["draws"] or 0, r["no_contests"] or 0,
+            r["last_fought"], r["next_bout"]))
+    out.sort(key=lambda f: (f.sort_key, f.slug))
+    return out
+
+
 def fighters_by_ids(conn: sqlite3.Connection, ids: list[int]) -> dict[int, sqlite3.Row]:
     if not ids:
         return {}
