@@ -43,7 +43,7 @@ changes do not until a release** (`ops/web/release.sh`, owner's approval).
 For development, `ap serve` starts a copy of the working tree on
 127.0.0.1:8600; none is left running.
 
-## What exists on branch `samad` (454 tests green, ruff clean)
+## What exists on branch `samad` (455 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
