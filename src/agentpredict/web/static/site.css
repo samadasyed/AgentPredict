@@ -65,6 +65,11 @@ h2 { font-size: 19px; line-height: 1.25; letter-spacing: -0.01em; margin: 36px 0
 .eyebrow + h1, .eyebrow + h2 { margin-top: 0; }
 .meta { color: var(--ink-2); margin: 0 0 16px; font-size: 14px; }
 .note { color: var(--ink-2); font-size: 13px; max-width: 78ch; margin: 10px 0 0; }
+.lead-report { margin-bottom: 44px; }
+.lead-report .summary { max-width: 66ch; margin: 0 0 8px; }
+.lead-report table { margin-top: 14px; }
+.lead-report .more { margin: 12px 0 0; font-size: 14px; }
+h2.big { font-size: 24px; }
 .dim { color: var(--ink-2); }
 .strong { font-weight: 600; }
 .mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }

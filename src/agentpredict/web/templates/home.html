@@ -5,12 +5,28 @@
 {% block main %}
 <p class="lede">The public scoreboard for UFC forecasting: a probability for every fight, set beside what the market says, frozen before the card and graded after it.</p>
 
+{% if report %}
+{% set graded = report.card.body.event %}
+<section aria-labelledby="graded" class="lead-report">
+  <p class="eyebrow">Report card · {{ graded.date|long_date }}</p>
+  <h1 id="graded"><a href="/events/{{ graded.slug }}/report">{{ graded.name }}</a></h1>
+  {% for s in report.sentences[:-1] %}<p class="summary">{{ s }}</p>{% endfor %}
+  <div class="table-scroll"><table class="narrow">
+    <thead><tr><th>Forecaster</th><th class="num">Winners picked</th><th class="num" title="Lower is better; 0.693 is a coin flip">Log loss</th><th class="num" title="Lower is better; 0.25 is a coin flip">Brier</th></tr></thead>
+    <tbody>{% for f in report.forecasters %}<tr><td class="strong">{{ f.label }}</td><td class="num">{{ f.picked }}</td><td class="num">{{ '%.3f'|format(f.log_loss) }}</td><td class="num">{{ '%.3f'|format(f.brier) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if report.misses %}<p class="note">Biggest miss: {{ miss_text(report.misses[0]) }}</p>{% endif %}
+  <p class="more"><a href="/events/{{ graded.slug }}/report">Every bout on the report card</a> · <a href="/scoreboard">Running record</a></p>
+</section>
+{% endif %}
+
 {% if event %}
+{% set H = 'h2' if report else 'h1' %}
 <section aria-labelledby="next">
   <header class="section-head">
     <div>
       <p class="eyebrow">Next card</p>
-      <h1 id="next"><a href="/events/{{ event.slug }}">{{ event.name }}</a></h1>
+      <{{ H }} id="next"{% if report %} class="big"{% endif %}><a href="/events/{{ event.slug }}">{{ event.name }}</a></{{ H }}>
       <p class="meta">{{ event.event_date|long_date }}{% if event.location %} · {{ event.location }}{% endif %}</p>
     </div>
     {% if card %}{{ ui.legend('Left fighter', 'Right fighter') }}{% endif %}
