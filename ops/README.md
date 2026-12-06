@@ -19,6 +19,12 @@ the legacy `ap-*` containers or serves anything publicly.
 | 8. Report cards for past cards whose results are in (a changed result adds a revision) | `ap grade` | reported, pass continues |
 | 9. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
 
+A second, lighter timer (`agentpredict-prices.timer`, every ten minutes, `ops/prices.sh`)
+runs step 5 alone, and only from the day before a card to the day after it:
+that is when prices move. On any other day it exits without a request. It
+skips its turn while a full pass is running. `ops/install-timer.sh` installs
+both timers and `ops/uninstall-timer.sh` removes both.
+
 A pass takes about ten seconds. A second copy started while one is running
 exits immediately (`flock` on `data/refresh.lock`). Exit status: 0 all good,
 1 a step failed, 2 the ledger check failed.

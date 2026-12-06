@@ -1,0 +1,10 @@
+[Unit]
+Description=AgentPredict: market prices every ten minutes (does nothing unless a card is within a day)
+
+[Timer]
+# Off the hourly pass at :07.
+OnCalendar=*-*-* *:02/10:00
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
