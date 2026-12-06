@@ -11,10 +11,11 @@ the legacy `ap-*` containers or serves anything publicly.
 |---|---|---|
 | 1. Check the ledger and every published head | `ap verify-ledger --checkpoints ledger/checkpoints.jsonl` | **stop, exit 2**: nothing is written to a ledger that does not verify |
 | 2. Schedule and results (Wikipedia; pages re-read at most every 6 h) | `ap sync-schedule --max-age-minutes 360` | reported, pass continues |
-| 3. Market prices (Polymarket) | `ap sync-markets` | reported, pass continues |
-| 4. Ratings shown on the site | `ap rate` | reported, pass continues |
-| 5. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
-| 6. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
+| 3. Per-round statistics and fighter measurements for recent cards (statistics mirror; a card's file re-read at most every 3 h while it lacks anything, daily after) | `ap sync-stats` | reported, pass continues |
+| 4. Market prices (Polymarket) | `ap sync-markets` | reported, pass continues |
+| 5. Ratings shown on the site | `ap rate` | reported, pass continues |
+| 6. Forecasts for every open bout, then a checkpoint line | `ap forecast --checkpoint ledger/checkpoints.jsonl` | reported |
+| 7. One verified snapshot per UTC day, newest 14 kept | `ap backup` | reported |
 
 A pass takes about ten seconds. A second copy started while one is running
 exits immediately (`flock` on `data/refresh.lock`). Exit status: 0 all good,
