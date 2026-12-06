@@ -323,3 +323,12 @@ def test_a_name_link_that_contradicts_the_historical_id_is_flagged(tmp_path, con
     assert any("identity conflict" in w and f"our fighter {other}" in w for w in report.warnings)
     assert load.resolve(conn, "fighter", "ufcstats", "bbbbbbbbbbbbbbbb") == other   # left alone
 
+
+def test_cli_prints_the_report(tmp_path, monkeypatch, capsys):
+    import json
+
+    from agentpredict import cli
+
+    monkeypatch.setenv("AP_DATA_DIR", str(tmp_path))
+    assert cli.main(["sync-stats"]) == 0                 # empty database: nothing to ask about
+    assert json.loads(capsys.readouterr().out)["cards_checked"] == 0

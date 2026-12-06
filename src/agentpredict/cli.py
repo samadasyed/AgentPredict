@@ -73,6 +73,23 @@ def _cmd_sync_schedule(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync_stats(args: argparse.Namespace) -> int:
+    from datetime import timedelta
+
+    from agentpredict.fetch import Fetcher
+    from agentpredict.ingest import stats_sync
+    from agentpredict.rawstore import RawStore
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    fetcher = Fetcher(conn, RawStore(settings.raw_dir), user_agent=settings.user_agent)
+    report = stats_sync.sync_stats(conn, fetcher,
+                                   max_age=timedelta(minutes=args.max_age_minutes))
+    print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def _cmd_sync_markets(args: argparse.Namespace) -> int:
     from datetime import timedelta
 
@@ -267,6 +284,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--page", action="append", metavar="ARTICLE",
                    help="sync only this event article (repeatable), e.g. UFC_335")
     p.set_defaults(func=_cmd_sync_schedule)
+
+    p = sub.add_parser(
+        "sync-stats", help="add per-round statistics to recent bouts from the statistics mirror")
+    p.add_argument("--max-age-minutes", type=int, default=180,
+                   help="reuse a card's file fetched within this many minutes while it still "
+                        "lacks statistics (default 180)")
+    p.set_defaults(func=_cmd_sync_stats)
 
     p = sub.add_parser("sync-markets", help="archive Polymarket UFC moneyline prices")
     p.add_argument("--max-age-minutes", type=int, default=5,
