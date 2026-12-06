@@ -155,6 +155,19 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_analyze(args: argparse.Namespace) -> int:
+    from agentpredict.analysis import job
+    from agentpredict.analysis.ollama import OllamaWriter
+
+    settings = load_settings()
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    writer = OllamaWriter(settings.ollama_url, settings.analysis_model)
+    report = job.run(conn, writer, limit=args.limit)
+    print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def _cmd_verify_ledger(args: argparse.Namespace) -> int:
     from agentpredict import backup, ledger
 
@@ -336,6 +349,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "grade", help="store a report card for every past card whose results are in"
     ).set_defaults(func=_cmd_grade)
+
+    p = sub.add_parser(
+        "analyze", help="write the notes that are due: price moves, then previews (local model)")
+    p.add_argument("--limit", type=int, default=3, metavar="N",
+                   help="notes to write in this pass (default 3; each takes the language "
+                        "model 11 to 33 seconds)")
+    p.set_defaults(func=_cmd_analyze)
 
     p = sub.add_parser("verify-ledger", help="recompute the forecast ledger's hash chain")
     p.add_argument("--checkpoints", type=Path, metavar="FILE",
