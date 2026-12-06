@@ -28,6 +28,7 @@ from .ratings import Ratings
 
 HERE = Path(__file__).parent
 SITE_NAME = "AgentPredict MMA"
+REPORT_LEADS_DAYS = 3      # how long after a card its report card leads the home page
 DIVISIONS = (
     "Heavyweight", "Light Heavyweight", "Middleweight", "Welterweight", "Lightweight",
     "Featherweight", "Bantamweight", "Flyweight", "Women's Bantamweight", "Women's Flyweight",
@@ -97,7 +98,10 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
         response = await call_next(request)
         for name, value in _SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if request.url.path.startswith("/static/") and request.query_params.get("v"):
+        path = request.url.path
+        # Versioned by query string, or a font file, whose name changes if its bytes ever do.
+        if path.startswith("/static/fonts/") or (path.startswith("/static/")
+                                                 and request.query_params.get("v")):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
@@ -119,8 +123,15 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
             card = queries.event_bouts(conn, ratings, event["event_id"]) if event else []
             recent = queries.past_events(conn, limit=1)
             results = queries.event_bouts(conn, ratings, recent[0]["event_id"]) if recent else []
+            # For the first days after a card its grades lead the page; then the next card does.
+            report = None
+            if recent and 0 <= (today - date.fromisoformat(recent[0]["event_date"])).days <= REPORT_LEADS_DAYS:
+                stored = grading.latest(conn, recent[0]["event_id"])
+                if stored and stored.body["forecasters"]:
+                    report = reportcard.view(stored)
             return site.render(
                 "home.html", event=event, card=card, last_event=recent[0] if recent else None,
+                report=report,
                 results=results, upcoming=queries.upcoming_events(conn, today),
                 ledger=queries.ledger_summary(conn), counts=queries.counts(conn),
                 jsonld=_event_jsonld(site, event, card) if event else None)

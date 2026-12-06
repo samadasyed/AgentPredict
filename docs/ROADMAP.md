@@ -22,10 +22,13 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    linked from the event page, the scoreboard and the sitemap).
 5. Fighter index, full division lists, Atom feed and calendar file: done
    (`/fighters`, `/feed.xml`, `/calendar.ics`).
-6. Home page for the week after a card (results and grades lead, next card
-   below).
-7. Self-host the typeface or drop it; review the dark theme page by page;
-   accessibility pass with a screen reader.
+6. Home page after a card: done. The report card leads for three days
+   after a card (`REPORT_LEADS_DAYS` in `web/app.py`), then the next card
+   leads again. Seen so far only on made-up results.
+7. Typeface: done (IBM Plex Sans is served from `static/fonts/`, 77 KB,
+   Open Font License). Dark theme checked on the home, bout, fighter,
+   report and method pages. Left: the dark theme on the events, ratings,
+   scoreboard and search pages, and a pass with a screen reader.
 8. Production packaging: one container or one user service for the site
    behind the existing tunnel, the refresh timer, off-machine backup of the
    database, a health check that alerts when a pass fails or the site is

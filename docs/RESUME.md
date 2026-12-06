@@ -34,7 +34,7 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (382 tests green, ruff clean)
+## What exists on branch `samad` (385 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -97,9 +97,15 @@ server-generated SVG. CSP is `default-src 'self'`; no inline scripts or styles.
 
 Screenshots: `docs/screenshots/before/` (legacy) and `after/`.
 
-Still to do on the site (order in `ROADMAP.md`): a post-card home page; self-host or drop the IBM Plex typeface; dark-theme
-review of the remaining pages (bout and fighter pages checked with
-`scripts/shoot.py --dark`); supporter-tier "notify me" box (`PRODUCT.md`, not built).
+- For three days after a card the home page leads with its report card,
+  then the next card leads again.
+- The typeface (IBM Plex Sans, Open Font License) is served from
+  `static/fonts/`; nothing loads from another host.
+
+Still to do on the site (order in `ROADMAP.md`): dark-theme check of the
+events, ratings, scoreboard and search pages (`scripts/shoot.py --dark`); a
+pass with a screen reader; supporter-tier "notify me" box (`PRODUCT.md`,
+not built).
 
 ## Background agents
 
@@ -114,8 +120,8 @@ its branch can be removed.
    morning after the card, open `/events/ufc-335-oliveira-vs-lopes/report`
    (`ap serve`) and check it against the results and the scoreboard: this
    is the first real report card, built so far only on made-up results.
-2. Site items above (roadmap 5–7).
-3. Production packaging (roadmap 8). **No deploy without approval.**
+2. Production packaging (roadmap 8). **No deploy without approval.**
+3. What is left of roadmap 7.
 4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
    booked fighters have no height, reach or birth date.
 

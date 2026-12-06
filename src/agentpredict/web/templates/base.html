@@ -9,6 +9,8 @@
 <link rel="canonical" href="{{ base_url }}{% block canonical %}{{ canonical or '' }}{% endblock %}">
 <meta name="color-scheme" content="light dark">
 <link rel="alternate" type="application/atom+xml" title="{{ site_name }}: cards and report cards" href="/feed.xml">
+<link rel="icon" href="/static/favicon.svg?v={{ asset_version }}" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/site.css?v={{ asset_version }}">
 <script src="/static/site.js?v={{ asset_version }}" defer></script>
 {% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
