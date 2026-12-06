@@ -597,19 +597,19 @@ def test_a_template_note_says_so_and_a_move_note_comes_first(client, conn):
     assert "AI analysis" not in client.get(bout).text                    # a bout that is off has no preview
 
 
-def test_home_lists_the_latest_notes_with_their_first_sentence(client, conn):
+def test_home_lists_the_latest_notes_with_their_opening(client, conn):
     freeze(conn, "f4", "model/v1", 0.81, 2026, 12, 5, 15)
     freeze(conn, "f5", "model/v1", 0.4, 2026, 12, 5, 15)
-    write_note(conn, "f4", "preview", "Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1. More follows here.")
-    write_note(conn, "f5", "preview", "Bob <b>Bravo</b> meets Dan Delta. And more.", source="template",
+    write_note(conn, "f4", "preview", "Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1. Age leans one way. More follows here.")
+    write_note(conn, "f5", "preview", "Bob <b>Bravo</b> meets Dan Delta. It is even. And more.", source="template",
                when=(2026, 12, 6, 11))
     home = client.get("/").text
     assert '<h2 id="notes">Latest analysis</h2>' in home
-    newest = home.index('href="/events/ufc-3-next-card/bob-bravo-vs-dan-delta#ai">Bob Bravo vs. Dan Delta</a>')
-    assert newest < home.index('href="/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie#ai"')
+    second = home.index('href="/events/ufc-3-next-card/bob-bravo-vs-dan-delta#ai">Bob Bravo vs. Dan Delta</a>')
+    assert home.index('href="/events/ufc-3-next-card/ali-alpha-vs-cyril-charlie#ai"') < second   # card order
     assert "Preview · Dec 6, 11:00 UTC" in home
-    assert '<div class="first">Bob &lt;b&gt;Bravo&lt;/b&gt; meets Dan Delta.</div>' in home
-    assert '<div class="first">Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1.</div>' in home
+    assert '<div class="first">Bob &lt;b&gt;Bravo&lt;/b&gt; meets Dan Delta. It is even.</div>' in home
+    assert '<div class="first">Ali Alpha vs. Cyríl Charlie is close at 3.5 to 1. Age leans one way.</div>' in home
     assert "More follows here." not in home and "And more." not in home
     assert 'id="analysis"' in client.get("/methodology").text
 
