@@ -198,6 +198,19 @@ table.factor-table td { vertical-align: middle; }
 .chart .crosshair { stroke: var(--rule-2); stroke-width: 1; visibility: hidden; }
 .chart .focus { visibility: hidden; }
 .chart-wrap.on .crosshair, .chart-wrap.on .focus { visibility: visible; }
+.chart .grid.even { stroke: var(--rule-2); }
+.chart .area { fill: var(--ink); opacity: 0.05; stroke: none; }
+.chart .series.model { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; margin: 0 0 10px; }
+.chart-key .swatch { display: inline-block; width: 22px; border-top: 2px solid var(--ink);
+                     vertical-align: middle; margin-right: 6px; }
+.chart-key .swatch.dash { border-top: 2px dashed var(--ink-2); }
+.spark { display: block; margin-left: auto; overflow: visible; }
+.spark polyline { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linejoin: round;
+                  stroke-linecap: round; }
+.spark circle { fill: var(--ink); }
+td.tr a { display: block; }
+td.tr.thin .spark { opacity: 0.55; }
 .chart .diagonal { stroke: var(--rule-2); stroke-width: 1; }
 .chart .dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }
 .chart .dot.faint { fill: var(--ink-3); }

@@ -1,7 +1,7 @@
 {% macro fighter_link(slug, name) %}<a href="/fighters/{{ slug }}">{{ name }}</a>{% endmacro %}
 
 {# The card table: one row per scheduled bout, one bar per row. #}
-{% macro card_table(card, show_event=false) %}
+{% macro card_table(card, show_event=false, trends=none) %}
 {% set lead = card[0].headline if card else none %}
 <div class="table-scroll">
 <table class="card">
@@ -13,6 +13,7 @@
       <th class="num l"></th>
       <th class="name">Fighter</th>
       <th class="hide-s">Division</th>
+      {% if trends %}<th class="num hide-s" title="Polymarket price for the fighter on the left over the last seven days">7-day trend</th>{% endif %}
       <th class="num" title="Polymarket price for the fighter on the left">Market</th>
       <th class="num hide-s" title="Left fighter: our number minus the market's, in percentage points">Gap</th>
     </tr>
@@ -27,6 +28,7 @@
       <td class="num strong l pb">{{ (1 - h.prob_a)|pct if h else '–' }}</td>
       <td class="name nb"><a href="{{ b.url }}">{{ b.b_name }}</a></td>
       <td class="hide-s dim">{{ b.weight_class or 'Catchweight' }}{% if b.is_title_fight %} · title{% endif %}</td>
+      {% if trends %}<td class="num hide-s tr{% if m and not m.firm %} thin{% endif %}">{% if trends[b.fight_id] %}<a href="{{ b.url }}#trend" tabindex="-1">{{ sparkline(trends[b.fight_id], name_a=b.a_name) }}</a>{% endif %}</td>{% endif %}
       <td class="num mk{% if m and not m.firm %} dim{% endif %}"{% if m and m.note %} title="{{ m.note }}"{% endif %}>{{ m.prob_a|pct if m else '–' }}{% if m and not m.firm %}<span class="flag" aria-label="{{ m.note }}">*</span>{% endif %}</td>
       <td class="num hide-s">{% if h and m and m.firm %}{{ ((h.prob_a - m.prob_a) * 100)|signed }}{% else %}<span class="dim">–</span>{% endif %}</td>
     </tr>

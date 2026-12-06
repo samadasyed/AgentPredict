@@ -42,6 +42,14 @@
 </section>
 {% endif %}
 
+{% if price_chart %}
+<section class="trend" aria-labelledby="trend">
+  <h2 id="trend">Odds trend</h2>
+  {{ price_chart }}
+  <p class="note">Polymarket’s price for {{ bout.a_name }}, read as a chance of winning. The dashed line is the model’s forecast, which holds until it is re-issued. Times are UTC.{% if bout.market and not bout.market.firm %} This market is thinly traded, so small trades move the line.{% endif %}</p>
+</section>
+{% endif %}
+
 {% if factors %}
 {% set scale = [0.8, factors[0].log_odds|abs]|max %}
 <section class="factors" aria-labelledby="why">

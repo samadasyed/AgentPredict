@@ -31,7 +31,7 @@
     </div>
     {% if card %}{{ ui.legend('Left fighter', 'Right fighter') }}{% endif %}
   </header>
-  {{ ui.card_table(card) }}
+  {{ ui.card_table(card, trends=trends) }}
   <p class="note">
     {% if card and card[0].headline and card[0].headline.key.startswith('rating/') %}“Rating est.” is worked out from the two fighters’ ratings alone, shown until the model’s forecasts for this card are frozen in the <a href="/scoreboard">ledger</a>. {% endif %}
     Market is the Polymarket midpoint{% if counts.market_as_of %} as of {{ counts.market_as_of|utc_time }}{% endif %}; * marks a price we do not treat as a forecast (wide spread or little traded).
