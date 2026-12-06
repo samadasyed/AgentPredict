@@ -13,6 +13,7 @@
   {% endfor %}</tbody>
 </table></div>
 {% endif %}
+<p class="note">Follow along: <a href="/calendar.ics">calendar file</a> of upcoming cards · <a href="/feed.xml">feed</a> of cards and report cards.</p>
 <h2>Past events{% if year %}, {{ year }}{% endif %}</h2>
 <nav class="pills" aria-label="Year">{% for y in years %}<a href="/events?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}</nav>
 <div class="table-scroll"><table>

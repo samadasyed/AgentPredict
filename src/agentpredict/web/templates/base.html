@@ -8,6 +8,7 @@
 {% if noindex %}<meta name="robots" content="noindex">{% endif %}
 <link rel="canonical" href="{{ base_url }}{% block canonical %}{{ canonical or '' }}{% endblock %}">
 <meta name="color-scheme" content="light dark">
+<link rel="alternate" type="application/atom+xml" title="{{ site_name }}: cards and report cards" href="/feed.xml">
 <link rel="stylesheet" href="/static/site.css?v={{ asset_version }}">
 <script src="/static/site.js?v={{ asset_version }}" defer></script>
 {% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}

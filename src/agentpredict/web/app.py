@@ -23,7 +23,7 @@ from agentpredict import db, grading
 from agentpredict.config import Settings, load_settings
 from agentpredict.evaluation import metrics
 
-from . import charts, fmt, queries, reportcard
+from . import charts, feeds, fmt, queries, reportcard
 from .ratings import Ratings
 
 HERE = Path(__file__).parent
@@ -301,6 +301,22 @@ def create_app(settings: Settings | None = None, *, base_url: str | None = None,
         return Response(body, media_type="application/x-ndjson", headers={
             "Cache-Control": "public, max-age=60",
             "Content-Disposition": 'attachment; filename="ledger.jsonl"'})
+
+    @app.get("/feed.xml")
+    def feed():
+        with site.connect() as conn:
+            body = feeds.atom(conn, base_url=site.base_url, site_name=SITE_NAME, today=site.today())
+        return Response(body, media_type="application/atom+xml",
+                        headers={"Cache-Control": "public, max-age=900"})
+
+    @app.get("/calendar.ics")
+    def calendar():
+        with site.connect() as conn:
+            body = feeds.calendar(conn, base_url=site.base_url, site_name=SITE_NAME,
+                                  today=site.today())
+        return Response(body, media_type="text/calendar; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=900",
+                                 "Content-Disposition": 'inline; filename="ufc-cards.ics"'})
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
     def robots():
