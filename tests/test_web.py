@@ -387,3 +387,21 @@ def test_report_card_text_follows_the_numbers():
     level = {**pair, "first_log_loss": 0.6, "second_log_loss": 0.6002}
     assert "scored the same" in reportcard.view(card([model, market], [level])).sentences[2]
     assert reportcard.view(card([])).sentences[0].startswith("No bout on this card could be graded")
+
+
+def test_fighter_index_lists_everyone_by_family_name_with_ufc_records(client):
+    page = client.get("/fighters")
+    assert page.status_code == 200
+    text = page.text
+    assert "4 fighters with a UFC bout on record" in text
+    assert text.count('aria-current="page">A<') == 1 and ">Fighters</a>" in text
+    assert 'href="/fighters/ali-alpha">Ali Alpha</a>' in text and "Bob Bravo" not in text
+    assert ">2–0<" in text                                              # Ali won both
+    assert "Dec 12" in text                                             # and is booked next
+
+    d = client.get("/fighters?letter=D").text                           # case does not matter
+    assert "Dan Delta" in d and ">1–1<" in d
+    assert 'rel="canonical" href="https://example.test/fighters?letter=d"' in d
+    assert "Ali Alpha" in client.get("/fighters?letter=zzz").text       # unknown letter: first page
+    assert "/fighters?letter=b</loc>" in client.get("/sitemap.xml").text
+
