@@ -43,8 +43,8 @@ STALE_POINTS = 0.05                      # a preview is rewritten when its numbe
 MAX_PRICE_AGE = timedelta(hours=3)       # a series that stopped earlier says nothing about now
 _EPSILON = 1e-9                          # 0.59 - 0.55 is not quite 0.04 in floating point
 STOPPAGES = ("KO/TKO", "SUB", "DOC")
-_REASONS = {"wide": "wide spread", "thin": "little traded", "one-sided": "one-sided book",
-            "old": "no recent quote"}
+_REASONS = {"wide": "the buy and sell prices are far apart", "thin": "little money has traded",
+            "one-sided": "there are offers on one side only", "old": "there is no recent price"}
 
 _BOUT_SQL = """
 SELECT f.fight_id, f.event_id, f.weight_class, f.gender, f.is_title_fight, f.is_interim_title,

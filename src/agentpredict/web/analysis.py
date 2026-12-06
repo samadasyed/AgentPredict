@@ -20,7 +20,7 @@ from agentpredict.analysis.notes import MODEL, MOVE, PREVIEW, Note
 __all__ = ["NoteView", "LatestLine", "for_bout", "latest", "first_sentence"]
 
 _HEADINGS = {MOVE: "Price move", PREVIEW: "Preview"}
-_WRITERS = {MODEL: "Written by a language model", "template": "Written from a template"}
+_WRITERS = {MODEL: "Written by AI", "template": "Written automatically"}
 # A full stop that ends a sentence: not the one in "vs." or "Jr.", nor a decimal point.
 _SENTENCE = re.compile(r"(?<!\bvs)(?<!\bJr)(?<!\bSr)(?<!\bSt)[.!?](?=\s+[A-Z]|\s*$)")
 
@@ -30,7 +30,7 @@ class NoteView:
     note: Note
     heading: str
     paragraphs: list[str]
-    written_by: str             # "Written by a language model" | "Written from a template"
+    written_by: str             # "Written by AI" | "Written automatically"
     evidence: list[str]
 
 

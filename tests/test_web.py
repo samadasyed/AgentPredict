@@ -561,10 +561,10 @@ def test_bout_page_shows_the_notes_with_their_label_and_evidence(client, conn):
     assert page.index('id="trend"') < page.index('id="ai"') < page.index('id="tape"')
     assert "Ali Alpha is favoured. &lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "<script>alert(1)</script>" not in page                       # never marked safe
-    assert ("Written by a language model, from the numbers on this page as they stood at "
-            "Dec 6, 09:00 UTC. It does not set the forecast") in page
-    assert "<h4>Evidence</h4>" in page
-    assert "<li>In-House AI Model (v1): Ali Alpha 81%, Cyríl Charlie 19% (frozen Dec 5, 15:00 UTC).</li>" in page
+    assert ("Written by AI from the numbers on this page as of Dec 6, 09:00 UTC. "
+            "It explains the prediction and never changes it") in page
+    assert "<h4>The facts behind it</h4>" in page
+    assert "<li>In-House AI Model (v1): Ali Alpha 81%, Cyríl Charlie 19% (locked in Dec 5, 15:00 UTC).</li>" in page
     assert "<li>Polymarket: Ali Alpha 70%, Cyríl Charlie 30% as of Dec 6, 05:00 UTC.</li>" in page
     assert "<li>Gap: the model is 11 points higher on Ali Alpha than the market.</li>" in page
     assert 4 <= page.count("<li>", page.index('id="ai"'), page.index("Tale of the tape")) <= 6
@@ -586,10 +586,10 @@ def test_a_template_note_says_so_and_a_move_note_comes_first(client, conn):
     page = client.get(bout).text
     assert page.index("<h3>Price move ") < page.index("<h3>Preview ")
     assert "The preview that stands." in page and "An older preview." not in page
-    assert "Written from a template, from the numbers on this page" in page
+    assert "Written automatically from the numbers on this page" in page
     assert ("<li>Polymarket, Ali Alpha to win: 64% to 70%, 6 points in 24 hours "
             "(Dec 5, 10:00 UTC to Dec 6, 09:50 UTC).</li>") in page
-    assert "<li>Cause: none shown by our data.</li>" in page
+    assert "<li>Why it moved: nothing in our data explains it.</li>" in page
 
     conn.execute("UPDATE fights SET status = 'cancelled' WHERE fight_id = ?",
                  (load.resolve(conn, "fight", "src", "f4"),))

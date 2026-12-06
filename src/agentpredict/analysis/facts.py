@@ -51,7 +51,7 @@ def _venue(basis: dict) -> str:
 def _division(basis: dict) -> str:
     bout = basis["bout"]
     kind = ("interim title bout" if bout["interim_title"] else
-            "title bout" if bout["title_fight"] else "bout")
+            "title bout" if bout["title_fight"] else "fight")
     return f"{bout['weight_class'] or 'Catchweight'} {kind}"
 
 
@@ -76,13 +76,13 @@ def _had_bouts(fighter: dict) -> bool:
 
 def _factor(factor: dict) -> str:
     if factor["favours"] is None:
-        return f"{factor['name']} moves the forecast neither way"
-    return (f"{factor['name']} moves the forecast toward {factor['favours']} "
+        return f"{factor['name']}: leans neither way"
+    return (f"{factor['name']}: leans toward {factor['favours']} "
             f"(worth {_n(factor['points'], 'point')} alone)")
 
 
 def _cause(change: dict) -> str:
-    return (f"{change['fighter']} was first scheduled to face {change['was_to_face']}; that bout "
+    return (f"{change['fighter']} was first scheduled to face {change['was_to_face']}; that fight "
             f"was cancelled, recorded {fmt.utc_time(change['recorded_at'])}")
 
 
@@ -95,7 +95,7 @@ def _period(move: dict) -> str:
 
 def _bout_lines(basis: dict) -> list[str]:
     rounds = basis["bout"]["rounds"]
-    return ["BOUT",
+    return ["FIGHT",
             f"{bout_name(basis)}. {_division(basis)}"
             f"{f', scheduled for {rounds} rounds' if rounds else ''}. "
             f"Card: {basis['event']['name']}, {fmt.long_date(basis['event']['date'])}."]
@@ -106,28 +106,27 @@ def _move_lines(basis: dict) -> list[str]:
     lines = ["PRICE MOVE",
              f"{_venue(basis)}'s price for {move['fighter']} to beat {move['other']} rose from "
              f"{move['from_pct']}% to {move['to_pct']}%: a move of {_n(move['points'], 'point')} "
-             f"in {_n(move['hours'], 'hour')} ({_period(move)}). The price is firm: a tight "
-             "spread and real money traded."]
+             f"in {_n(move['hours'], 'hour')} ({_period(move)})."]
     if gap:
         lines.append(f"After the move, {_gap(gap, 'the market')}.")
-    lines.append(f"Cause shown by our data: {_cause(move['cause'])}." if move["cause"] else
-                 "Cause: our data shows no cause for this move. We do not know why the price moved.")
+    lines.append(f"Why it moved, from our data: {_cause(move['cause'])}." if move["cause"] else
+                 "Why it moved: nothing in our data explains it. We do not know why the price moved.")
     return lines
 
 
 def _forecast_lines(basis: dict) -> list[str]:
     model, a, b = basis["model"], basis["a"]["name"], basis["b"]["name"]
     if model is None:
-        return ["OUR MODEL'S FORECAST", "The model has no forecast for this bout."]
-    lean = f"The model favours {model['favours']}." if model["favours"] else "The model has it even."
-    lines = [f"OUR MODEL'S FORECAST (frozen {fmt.utc_time(model['issued_at'])})",
+        return ["OUR AI MODEL'S PICK", "The model has no pick for this fight."]
+    lean = f"The model favors {model['favours']}." if model["favours"] else "The model has it even."
+    lines = [f"OUR AI MODEL'S PICK (locked in {fmt.utc_time(model['issued_at'])})",
              f"{_both(a, b, model)}. {lean}"]
     if model["factors"]:
-        lines.append('Groups of inputs behind the forecast, largest first. "Worth alone" is how '
-                     "far a group would move an even fight by itself; the groups pull against "
-                     "each other and do not add up to the forecast. A group can move the "
-                     "forecast toward the fighter who has less of something, so a line below is "
-                     "not a fact about either fighter.")
+        lines.append("What the pick is built on, biggest factor first. Each line says which "
+                     'way that factor leans and how far it would move a 50-50 fight by itself '
+                     '("worth alone"). The factors pull against each other and do not add up '
+                     "to the pick. A factor can lean toward the fighter who has less of "
+                     "something, so a line below is not a fact about either fighter.")
         lines += [f"- {_factor(f)}" for f in model["factors"]]
     return lines
 
@@ -135,13 +134,13 @@ def _forecast_lines(basis: dict) -> list[str]:
 def _market_lines(basis: dict) -> list[str]:
     market, gap = basis["market"], basis["gap"]
     if market is None:
-        return ["MARKET PRICE", "There is no market price for this bout."]
+        return ["MARKET PRICE", "There is no market price for this fight."]
     head = f"MARKET PRICE ({_venue(basis)}, as of {fmt.utc_time(market['observed_at'])})"
     prices = _both(basis["a"]["name"], basis["b"]["name"], market)
     if not market["firm"]:
-        return [head, f"{prices}, but this is not a firm price ({market['why_not_firm']}), so we "
-                      "do not treat it as a forecast and state no gap."]
-    lines = [head, f"{prices}. This is a firm price: a tight spread and real money traded."]
+        return [head, f"{prices}, but we do not trust this price yet ({market['why_not_firm']}), "
+                      "so we do not compare the model with it and state no gap."]
+    lines = [head, f"{prices}."]
     if gap:
         lines.append(f"Gap: {_gap(gap, 'the market')}.")
     return lines
@@ -172,11 +171,11 @@ def _career(career: dict) -> str | None:
     if career["takedowns_per_15_min"] is not None:
         parts.append(f"{career['takedowns_per_15_min']:.2f} takedowns landed per 15 minutes")
     if career["takedown_defence_pct"] is not None:
-        parts.append(f"takedown defence {career['takedown_defence_pct']}% "
+        parts.append(f"takedown defense {career['takedown_defence_pct']}% "
                      f"(of {_n(career['takedowns_faced'], 'attempt')} faced)")
     if not parts:
         return None
-    return f"Career rates from {_n(career['bouts'], 'UFC bout')}: {', '.join(parts)}."
+    return f"Career stats from {_n(career['bouts'], 'UFC fight')}: {', '.join(parts)}."
 
 
 def _result(bout: dict) -> str:
@@ -198,7 +197,7 @@ def _recent(fighter: dict) -> str:
 def _fighter_lines(fighter: dict, *, brief: bool) -> list[str]:
     lines = [f"FIGHTER: {fighter['name']}"]
     if not _had_bouts(fighter):
-        return [*lines, "No UFC bouts on record: this is a UFC debut.", _measurements(fighter)]
+        return [*lines, "No UFC fights yet: this is a UFC debut.", _measurements(fighter)]
     record = fighter["record"]
     extra = f", plus {_n(record['no_contests'], 'no contest')}" if record["no_contests"] else ""
     lines.append(f"UFC record {record['wins']}–{record['losses']}–{record['draws']} "
@@ -209,9 +208,9 @@ def _fighter_lines(fighter: dict, *, brief: bool) -> list[str]:
         lines.append(career)
     count = fighter["recent"]["bouts"]
     if count == 1:
-        return [*lines, f"Only UFC bout: {_result(fighter['last_five'][0])}."]
+        return [*lines, f"Only UFC fight: {_result(fighter['last_five'][0])}."]
     results = "; ".join(_result(bout) for bout in fighter["last_five"])
-    return [*lines, f"Last {count} UFC bouts, most recent first: {results}.",
+    return [*lines, f"Last {count} UFC fights, most recent first: {results}.",
             f"In those {count}: {_recent(fighter)}."]
 
 
@@ -263,7 +262,7 @@ def _model_fact(basis: dict) -> str | None:
     if model is None:
         return None
     return (f"{_label(model['forecaster'])}: {_both(basis['a']['name'], basis['b']['name'], model)} "
-            f"(frozen {fmt.utc_time(model['issued_at'])}).")
+            f"(locked in {fmt.utc_time(model['issued_at'])}).")
 
 
 def _market_fact(basis: dict) -> str | None:
@@ -273,7 +272,7 @@ def _market_fact(basis: dict) -> str | None:
     prices = _both(basis["a"]["name"], basis["b"]["name"], market)
     when = f"as of {fmt.utc_time(market['observed_at'])}"
     if not market["firm"]:
-        return f"{_venue(basis)}: {prices} {when}; not a firm price ({market['why_not_firm']})."
+        return f"{_venue(basis)}: {prices} {when}; not trusted yet ({market['why_not_firm']})."
     return f"{_venue(basis)}: {prices} {when}."
 
 
@@ -287,7 +286,7 @@ def _recent_fact(basis: dict) -> str | None:
     parts = [f"{f['name']} {_n(f['recent']['wins'], 'win')}, "
              f"{_n(f['recent']['losses'], 'loss', 'losses')} in {f['recent']['bouts']}"
              for f in (basis["a"], basis["b"]) if _had_bouts(f)]
-    return f"Most recent UFC bouts: {'; '.join(parts)}." if parts else None
+    return f"Last UFC fights: {'; '.join(parts)}." if parts else None
 
 
 def _bout_fact(basis: dict) -> str:
@@ -307,15 +306,15 @@ def evidence(basis: dict) -> list[str]:
         facts.append(_model_fact(basis))
         if gap:
             facts.append(f"After the move, {_gap(gap, 'the market')}.")
-        facts.append(f"Cause in our data: {_cause(move['cause'])}." if move["cause"]
-                     else "Cause: none shown by our data.")
+        facts.append(f"Why it moved, from our data: {_cause(move['cause'])}." if move["cause"]
+                     else "Why it moved: nothing in our data explains it.")
         facts.append(_record_fact(basis))
     else:
-        facts += [_model_fact(basis), _market_fact(basis) or "No market price for this bout."]
+        facts += [_model_fact(basis), _market_fact(basis) or "No market price for this fight."]
         if gap:
             facts.append(f"Gap: {_gap(gap, 'the market')}.")
         if model and model["factors"] and model["factors"][0]["favours"]:
-            facts.append(f"Largest group of inputs: {_factor(model['factors'][0])}.")
+            facts.append(f"Biggest factor: {_factor(model['factors'][0]).replace(': leans', ', leaning')}.")
         facts += [_record_fact(basis), _recent_fact(basis)]
     found = [fact for fact in facts if fact]
     if len(found) < 4:                           # two debutants and no market leave little to say
@@ -328,7 +327,7 @@ def evidence(basis: dict) -> list[str]:
 
 def _recent_clause(fighter: dict) -> str:
     if not _had_bouts(fighter):
-        return f"{fighter['name']} has no UFC bouts on record"
+        return f"{fighter['name']} has not fought in the UFC yet"
     recent = fighter["recent"]
     last = ("won the only one" if recent["wins"] else "did not win the only one"
             ) if recent["bouts"] == 1 else f"won {recent['wins']} of the last {recent['bouts']}"
@@ -339,12 +338,12 @@ def _model_sentence(basis: dict, where: str = "") -> str:
     """The forecast, favoured fighter first; ``where`` places the bout in a preview."""
     model, a, b = basis["model"], basis["a"]["name"], basis["b"]["name"]
     if model is None:
-        return f"Our model has no forecast for {a} against {b}{where}."
+        return f"Our AI model has no pick for {a} against {b}{where}."
     if model["favours"] is None:
-        return f"Our model has it even{where}: {_both(a, b, model)}."
+        return f"Our AI model has it even{where}: {_both(a, b, model)}."
     ahead, behind = (a, b) if model["favours"] == a else (b, a)
     high, low = sorted((model["pct_a"], model["pct_b"]), reverse=True)
-    return f"Our model gives {ahead} {high}% and {behind} {low}%{where}."
+    return f"Our AI model gives {ahead} {high}% and {behind} {low}%{where}."
 
 
 def _factor_sentence(basis: dict) -> str | None:
@@ -358,15 +357,15 @@ def _factor_sentence(basis: dict) -> str | None:
              for group, name in zip(top, names, strict=True) if group]
     if not parts:
         return None
-    return f"Of the groups of inputs behind that forecast, {' and '.join(parts)}."
+    return f"Of the factors behind that pick, {' and '.join(parts)}."
 
 
 def _market_sentence(basis: dict) -> str:
     market, gap = basis["market"], basis["gap"]
     if market is None:
-        return "There is no market price for this bout yet."
+        return "There is no market price for this fight yet."
     if not market["firm"]:
-        return (f"{_venue(basis)} shows a price, but it is not firm "
+        return (f"{_venue(basis)} shows a price, but we do not trust it yet "
                 f"({market['why_not_firm']}), so we do not compare the model with it.")
     prices = f"{_venue(basis)} has {_both(basis['a']['name'], basis['b']['name'], market)}"
     return f"{prices}, so {_gap(gap, 'the market')}." if gap else f"{prices}."
@@ -381,7 +380,7 @@ def _move_sentences(basis: dict) -> list[str]:
            else "Nothing in our data shows a cause, so we do not know why the price moved.",
            _model_sentence(basis)]
     if model:
-        out.append("That forecast comes from results and statistics and does not follow the "
+        out.append("That pick comes from results and stats and does not follow the "
                    f"price. After the move, {_gap(basis['gap'], 'the market')}.")
     return out
 

@@ -58,8 +58,8 @@
   <article>
     <h3>{{ n.heading }} <span class="dim">{{ n.note.created_at|utc_time }}</span></h3>
     {% for p in n.paragraphs %}<p class="written">{{ p }}</p>{% endfor %}
-    <p class="note">{{ n.written_by }}, from the numbers on this page as they stood at {{ n.note.created_at|utc_time }}. It does not set the forecast: the win probability comes from the statistical model alone. <a href="/methodology#analysis">How these notes are made</a></p>
-    <h4>Evidence</h4>
+    <p class="note">{{ n.written_by }} from the numbers on this page as of {{ n.note.created_at|utc_time }}. It explains the prediction and never changes it: the percentages come from our In-House AI Model alone. <a href="/methodology#analysis">How these are written</a></p>
+    <h4>The facts behind it</h4>
     <ul class="evidence">{% for fact in n.evidence %}<li>{{ fact }}</li>{% endfor %}</ul>
   </article>
   {% endfor %}

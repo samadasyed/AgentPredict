@@ -98,9 +98,9 @@ def test_basis_has_every_difference_worked_out(conn):
 def test_basis_says_when_a_price_is_not_firm_and_states_no_gap(conn):
     quote(conn, 0.55, spread=0.08)
     b = basis.build(conn, 10, now=NOW)
-    assert (b["market"]["firm"], b["market"]["why_not_firm"], b["gap"]) == (False, "wide spread", None)
+    assert (b["market"]["firm"], b["market"]["why_not_firm"], b["gap"]) == (False, "the buy and sell prices are far apart", None)
     stale = basis.build(conn, 10, now=NOW + timedelta(hours=7))
-    assert (stale["market"]["firm"], stale["market"]["why_not_firm"]) == (False, "no recent quote")
+    assert (stale["market"]["firm"], stale["market"]["why_not_firm"]) == (False, "there is no recent price")
     bare = basis.build(conn, 12, now=NOW)                                     # two debutants
     assert (bare["model"], bare["market"], bare["gap"]) == (None, None, None)
     assert bare["a"]["career"] is None and bare["a"]["last_five"] == []
@@ -144,8 +144,8 @@ def test_a_changed_opponent_is_the_one_cause_our_data_can_show(conn):
 
 def test_sheet_prints_numbers_as_the_site_does_and_no_field_names(conn):
     sheet = facts.sheet(basis.build(conn, 10, now=NOW))
-    for line in ("Ada Stone 62%, Bea Rivers 38%. The model favours Ada Stone.",
-                 "- Ratings moves the forecast toward Ada Stone (worth 10 points alone)",
+    for line in ("Ada Stone 62%, Bea Rivers 38%. The model favors Ada Stone.",
+                 "- Ratings: leans toward Ada Stone (worth 10 points alone)",
                  "Gap: the model is 7 points higher on Ada Stone than the market.",
                  "UFC record 2–0–0 (wins–losses–draws). Age on fight night 36. Height 5 feet 6 inches.",
                  "win over Dee Park by submission in round 1; win over Cy Moss by KO/TKO in round 2",
@@ -153,13 +153,13 @@ def test_sheet_prints_numbers_as_the_site_does_and_no_field_names(conn):
         assert line in sheet
     assert "_" not in sheet and "{" not in sheet
     debut = facts.sheet(basis.build(conn, 12, now=NOW))
-    assert "No UFC bouts on record: this is a UFC debut." in debut
-    assert "The model has no forecast for this bout." in debut
+    assert "No UFC fights yet: this is a UFC debut." in debut
+    assert "The model has no pick for this fight." in debut
 
 
 def test_evidence_is_four_to_six_facts_from_the_basis(conn):
     full = facts.evidence(basis.build(conn, 10, now=NOW))
-    assert full[:3] == ["In-House AI Model: Ada Stone 62%, Bea Rivers 38% (frozen Dec 6, 07:00 UTC).",
+    assert full[:3] == ["In-House AI Model: Ada Stone 62%, Bea Rivers 38% (locked in Dec 6, 07:00 UTC).",
                         "Polymarket: Ada Stone 55%, Bea Rivers 45% as of Dec 6, 17:40 UTC.",
                         "Gap: the model is 7 points higher on Ada Stone than the market."]
     assert "UFC records: Ada Stone 2–0–0; Bea Rivers 1–1–0." in full and len(full) == 6
@@ -168,7 +168,7 @@ def test_evidence_is_four_to_six_facts_from_the_basis(conn):
     moved = facts.evidence(basis.build(conn, 10, now=NOW, move=basis.detect_move(conn, 10, NOW)))
     assert moved[0] == ("Polymarket, Bea Rivers to win: 40% to 45%, 5 points in 23 hours "
                         "(Dec 5, 19:00 UTC to Dec 6, 17:54 UTC).")
-    assert "Cause: none shown by our data." in moved and 4 <= len(moved) <= 6
+    assert "Why it moved: nothing in our data explains it." in moved and 4 <= len(moved) <= 6
 
 
 def test_template_notes_pass_the_check(conn):
@@ -176,7 +176,7 @@ def test_template_notes_pass_the_check(conn):
     preview = basis.build(conn, 10, now=NOW)
     text = facts.fallback(preview)
     assert check(text, preview).problems == (), text
-    assert text.startswith("Our model gives Ada Stone 62% and Bea Rivers 38% in their Women's "
+    assert text.startswith("Our AI model gives Ada Stone 62% and Bea Rivers 38% in their Women's "
                            "Flyweight title bout at UFC 900: Stone vs. Rivers on December 12.")
     assert "Ada Stone is older by 6 years; Bea Rivers has the longer reach by 2.5 inches" in text
     moved = basis.build(conn, 10, now=NOW, move=basis.detect_move(conn, 10, NOW))
@@ -187,11 +187,11 @@ def test_template_notes_pass_the_check(conn):
     # With little on record the template is short; nothing else is wrong with it.
     thin = basis.build(conn, 11, now=NOW)
     text = facts.fallback(thin)
-    assert "Our model has it even in their Women's Flyweight bout" in text
+    assert "Our AI model has it even in their Women's Flyweight fight" in text
     assert "Cy Moss 50%, Dee Park 50%" in text
     assert all(p.startswith("length") for p in check(text, thin).problems)
     assert facts.fallback(basis.build(conn, 12, now=NOW)).startswith(
-        "Our model has no forecast for Eve Lund against Fay Cole")
+        "Our AI model has no pick for Eve Lund against Fay Cole")
 
 
 # ── the check ────────────────────────────────────────────────────────────────
