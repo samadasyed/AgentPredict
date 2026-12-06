@@ -469,3 +469,23 @@ def test_home_leads_with_the_report_card_for_three_days_after_a_card(tmp_path, c
 
     later = home(date(2026, 9, 5))                                      # day four: next card leads again
     assert 'id="graded"' not in later and '<h1 id="next">' in later
+
+
+def test_the_typeface_is_served_from_the_site_itself(client):
+    import re
+    from pathlib import Path
+
+    import agentpredict.web as web
+
+    static = Path(web.__file__).parent / "static"
+    css = (static / "site.css").read_text()
+    files = re.findall(r'url\("(fonts/[^"]+)"\)', css)
+    assert len(files) == 2 and all((static / f).is_file() for f in files)
+    assert "http" not in "".join(re.findall(r"url\([^)]*\)", css))       # nothing loaded from elsewhere
+    assert "SIL Open Font License" in (static / "fonts" / "OFL.txt").read_text()
+
+    font = client.get(f"/static/{files[0]}")
+    assert font.status_code == 200 and font.content[:4] == b"wOF2"
+    assert "immutable" in font.headers["cache-control"]
+    home = client.get("/").text
+    assert f'rel="preload" href="/static/{files[0]}" as="font" type="font/woff2" crossorigin' in home
