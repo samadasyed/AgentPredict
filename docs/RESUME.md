@@ -144,16 +144,13 @@ availability over the retained logs. Not being patched; v2 replaces it.
 
 1. (Done: pushed and merged.)
 2. Production cutover v1 → v2 when v2 is ready.
-3. Statistics for new fights: third-party mirrors vs clean-only (Wikipedia +
-   Wikidata) vs paid BALLDONTLIE, which has no per-round figures at any tier
-   (`DATA_SOURCES.md`).
+3. (Decided 2026-12-06: third-party mirror, D-014. Look at the licensing
+   again before the site charges anyone.)
 4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the
    Pinecone plan is not billing (`COSTS.md`).
 5. Polymarket price redisplay: fine for a free site by common practice; get
    written confirmation before monetising.
-6. Local language models: the benchmark pulled `gemma4:26b-a4b-it-qat`
-   (15.6 GB) through the shared Ollama service, whose model store is on the
-   StudyLoop volume. Keep it there, move to a separate instance, or delete it
-   (`ollama rm gemma4:26b-a4b-it-qat`) — D-012.
+6. (Decided 2026-12-06: `gemma4:26b-a4b-it-qat` may stay in the shared Ollama
+   store, and the refresh timer stays on.)
 7. Supporter tier: nothing is built; a waitlist box is the proposed first step.
 8. Any spending (none required so far; ranked options in `COSTS.md`).
