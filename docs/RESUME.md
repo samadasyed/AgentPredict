@@ -24,7 +24,7 @@ start of every session, and once more as close to the lock as possible.
 | Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers agentpredict-refresh.timer`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` |
 
 Each pass (`ops/refresh.sh`, about ten seconds) verifies the ledger, syncs the
-schedule and prices, rebuilds ratings, issues forecasts, appends a checkpoint
+schedule, statistics and prices, rebuilds ratings, issues forecasts, appends a checkpoint
 line when the ledger grew, and takes one verified snapshot a day into
 `data/backups/` (14 kept). It never commits or pushes. Details and restore
 steps: `ops/README.md`.
@@ -34,16 +34,17 @@ modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
 No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 
-## What exists on branch `samad` (327 tests green, ruff clean)
+## What exists on branch `samad` (363 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
-| DB + migrations 0001–0007, 0010–0012 | `agentpredict.db` | done |
+| DB + migrations 0001–0008, 0010–0012 | `agentpredict.db` | done |
 | Raw store + polite fetcher | `rawstore`, `fetch` | done |
 | Loader with multi-source linking, ownership, discrepancy queue | `ingest.load` | done |
 | Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
 | Historical bootstrap (UFCStats-layout CSVs) | `ingest.ufcstats_csv`, `ap ingest-csv` | done |
 | Schedule + results from Wikipedia | `ingest.wikipedia`, `ingest.schedule_sync`, `ap sync-schedule` | done; runs hourly |
+| Statistics and measurements for new bouts (mirror, D-014) | `ingest.fightcanon`, `ingest.stats_sync`, `ap sync-stats` | done; runs hourly; reports bouts still waiting |
 | Polymarket archive | `markets.*`, `ap sync-markets` | done; runs hourly |
 | Ratings (Elo, Glicko-style), stored per bout | `ratings`, `ap rate` | done; runs hourly |
 | Features, models, walk-forward backtest vs the closing line | `modeling`, `ap load-odds` / `backtest` / `train` | done; audited for leakage (clean); numbers in `BENCHMARKS.md` |
@@ -57,8 +58,8 @@ No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
 | Local language-model benchmark | `research/local_inference/` | done; routing in D-012, nothing built |
 
 Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
-events, 9,027 completed + 49 scheduled fights, per-round statistics through
-2026-11-21, 10 Polymarket markets, 6,922 historical moneylines, rating tables,
+events, 9,027 completed + 49 scheduled fights, per-round statistics kept
+current by `ap sync-stats`, 10 Polymarket markets, 6,922 historical moneylines, rating tables,
 47,371 backtest forecasts, and the ledger. **The ledger lives only in this
 file and its snapshots: never rebuild over it.** To rebuild everything else on
 an empty database:
@@ -68,7 +69,7 @@ Older hand-made copies: `data/scratch/pre_sync.sqlite`,
 `data/models/logistic-v1_2026-12-05.json`; it is not refitted automatically
 (D-013).
 
-Next free migration number: 0008 (0013 if it touches modeling tables).
+Next free migration number: 0009 (0013 if it touches modeling tables).
 
 ## Website (`src/agentpredict/web/`)
 
@@ -114,9 +115,8 @@ its branch can be removed.
    and market, then build the stored report card (roadmap 3–4).
 2. Site items above (roadmap 5–7).
 3. Production packaging (roadmap 8). **No deploy without approval.**
-4. Statistics for new bouts once the owner picks a source (roadmap 10): the
-   model's striking and grappling inputs stop updating after 2026-11-21.
-5. Modeling follow-ups (roadmap 11–14).
+4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
+   booked fighters have no height, reach or birth date.
 
 ## Git
 
