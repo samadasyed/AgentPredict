@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from agentpredict.analysis import facts, notes
 from agentpredict.analysis.notes import MODEL, MOVE, PREVIEW, Note
 
-__all__ = ["NoteView", "LatestLine", "for_bout", "latest", "first_sentence"]
+__all__ = ["NoteView", "LatestLine", "for_bout", "latest", "opening"]
 
 _HEADINGS = {MOVE: "Price move", PREVIEW: "Preview"}
 _WRITERS = {MODEL: "Written by AI", "template": "Written automatically"}
@@ -45,9 +45,10 @@ class LatestLine:
     sentence: str
 
 
-def first_sentence(text: str) -> str:
-    end = _SENTENCE.search(text)
-    return text[:end.end()].strip() if end else text.strip()
+def opening(text: str, sentences: int = 2) -> str:
+    """The first sentences of a note: enough to say more than the card table already does."""
+    ends = [found.end() for found in _SENTENCE.finditer(text)][:sentences]
+    return text[:ends[-1]].strip() if ends else text.strip()
 
 
 def _view(note: Note) -> NoteView:
@@ -83,5 +84,5 @@ def latest(conn: sqlite3.Connection, *, limit: int = 5) -> list[LatestLine]:
             continue
         lines.append(LatestLine(f"/events/{bout['event']}/{bout['a']}-vs-{bout['b']}",
                                 facts.bout_name(note.basis), _HEADINGS[note.kind],
-                                note.created_at, first_sentence(note.text)))
+                                note.created_at, opening(note.text)))
     return lines

@@ -63,13 +63,16 @@ def latest(conn: sqlite3.Connection, fight_id: int, kind: str) -> Note | None:
 
 
 def recent(conn: sqlite3.Connection, *, limit: int = 5) -> list[Note]:
-    """The newest notes across all bouts: only the latest of each kind per bout, and none
-    for a bout that has since been cancelled. Notes from one pass share a time and stay in
-    the order they were written, so the main event leads."""
+    """The notes worth showing first, across all bouts still to be fought: only the latest
+    of each kind per bout. The newest day leads; within a day a price move is news and goes
+    first (newest first), then the previews in card order, so the main event leads them."""
     rows = conn.execute(
         """SELECT n.* FROM analyses n JOIN fights f USING (fight_id)
-           WHERE f.status <> 'cancelled'
+           WHERE f.status = 'scheduled'
              AND n.analysis_id = (SELECT MAX(analysis_id) FROM analyses
                                   WHERE fight_id = n.fight_id AND kind = n.kind)
-           ORDER BY n.created_at DESC, n.analysis_id LIMIT ?""", (limit,)).fetchall()
+           ORDER BY substr(n.created_at, 1, 10) DESC, n.kind = 'move' DESC,
+                    CASE WHEN n.kind = 'move' THEN n.created_at END DESC,
+                    f.card_position IS NULL, f.card_position, n.fight_id LIMIT ?""",
+        (limit,)).fetchall()
     return [_note(row) for row in rows]

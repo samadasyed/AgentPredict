@@ -455,11 +455,11 @@ def test_notes_are_append_only_and_the_latest_of_each_kind_is_read(conn):
     job.run(conn, FakeWriter(facts.fallback(basis.build(conn, 10, now=NOW + timedelta(hours=1)))),
             now=NOW + timedelta(hours=1))
     assert [(n.fight_id, n.kind) for n in notes.recent(conn)] == [
-        (10, "preview"), (10, "move"), (11, "preview")]      # newest pass first; one per bout and kind
+        (10, "move"), (10, "preview"), (11, "preview")]      # the move, then card order; one per bout and kind
     assert notes.latest(conn, 10, "preview").basis["model"]["pct_a"] == 70
     assert notes.latest(conn, 12, "preview") is None
     conn.execute("UPDATE fights SET status = 'cancelled' WHERE fight_id = 11")
-    assert [(n.fight_id, n.kind) for n in notes.recent(conn, limit=1)] == [(10, "preview")]
+    assert [(n.fight_id, n.kind) for n in notes.recent(conn, limit=5)] == [(10, "move"), (10, "preview")]
 
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         conn.execute("UPDATE analyses SET text = 'x'")
