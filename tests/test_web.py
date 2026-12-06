@@ -62,6 +62,13 @@ def client(tmp_path, conn):
     return TestClient(app)
 
 
+def test_menu_order(client):
+    menu = client.get("/").text.split('<nav aria-label="Main">')[1].split("</nav>")[0]
+    order = [menu.index(f">{label}</a>") for label in
+             ("Events", "Ratings", "Scoreboard", "Fighters", "How it works")]
+    assert order == sorted(order)
+
+
 def test_home_leads_with_the_next_card_and_its_numbers(client):
     page = client.get("/")
     assert page.status_code == 200
