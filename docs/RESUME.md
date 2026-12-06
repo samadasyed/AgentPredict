@@ -14,7 +14,7 @@ server-rendered site that grades everyone after each card.
 ledger before the 12:00 UTC lock that day. What is missing: the model merged
 into `samad`, and the forecast job.
 
-## What exists on branch `samad` (local only; 226 tests green, ruff clean)
+## What exists on branch `samad` (local only; 232 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -29,7 +29,8 @@ into `samad`, and the forecast job.
 | Metrics, bootstrap, odds de-vig, Elo | `evaluation`, `odds`, `ratings.elo` | done |
 | Website | `agentpredict.web`, `ap serve` | **first version done** (see below) |
 | Model, features, backtest vs market | modeling agent's branch | **not merged** (see below) |
-| Forecast job, grading job | — | **not started** |
+| Forecast job | `forecasting`, `ap forecast [--dry-run]` | market source done; **model source to add after the merge**; nothing issued for real yet |
+| Grading | `web.queries.graded_forecasts` (read side) | scoreboard reads the ledger; no stored metrics job yet |
 
 Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
 events, 9,027 completed + 49 scheduled fights, 10 Polymarket markets with
@@ -94,12 +95,13 @@ worktree's `git log`, keep what is committed, and redo the rest.
 ## Next steps (in order)
 
 1. **Integrate the model** (above).
-2. **Forecast job** (`ap forecast`): for each scheduled bout before the lock,
-   append `model/<artifact>` from `forecast_matchup` and, where
-   `markets.quality` says the quote is firm, `market/polymarket`; re-issue only
-   on a material change; write a `ledger_checkpoints` row and publish the head
-   (a committed checkpoint file; OpenTimestamps if free and simple).
-   **Run before UFC 335.** Ledger timestamps are always the real time of issue.
+2. **Forecast job**: `ap forecast` already issues `market/polymarket` when
+   the quote is firm and under six hours old, and re-issues only on a move of
+   0.01 or more. Add a model source that calls `forecast_matchup` and names
+   itself `model/<artifact>`; then run `ap sync-markets && ap forecast` for
+   real, call `forecasting.checkpoint`, and publish the head (a committed
+   checkpoint file; OpenTimestamps if free and simple). **Run before UFC 335.**
+   Ledger timestamps are always the real time of issue.
 3. **Grading job**: after results sync, compute per-forecaster metrics; the
    scoreboard page already reads graded forecasts from the ledger.
 4. Ops packaging for v2: systemd user timers for the two sync jobs and the
