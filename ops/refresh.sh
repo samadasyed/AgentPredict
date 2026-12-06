@@ -2,7 +2,7 @@
 # One unattended pass over the platform's data:
 #   check the ledger -> sync schedule and results -> add statistics for recent
 #   cards -> archive market prices -> rebuild ratings -> issue forecasts and
-#   append a checkpoint -> daily backup.
+#   append a checkpoint -> store report cards for finished cards -> daily backup.
 #
 # Safe to run by hand at any time; a second copy exits at once. Exit status is
 # 0 when every step worked, 1 when a sync or the forecast step failed (the
@@ -54,6 +54,8 @@ else
     echo "$forecast" | tail -n 20
     status=1
 fi
+
+step "report cards" "$ap" grade
 
 # One verified snapshot per UTC day.
 today="$(date -u +%Y%m%d)"
