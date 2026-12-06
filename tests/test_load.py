@@ -272,3 +272,11 @@ def test_the_supplier_of_a_bouts_statistics_is_recorded_and_follows_a_replacemen
     assert [tuple(r) for r in conn.execute(supplier)] == [(fight_id, "mirror")]
     assert conn.execute("SELECT sum(knockdowns) FROM fight_round_stats").fetchone()[0] == 1
 
+
+def test_link_event_points_a_second_source_at_an_event_without_touching_it(conn):
+    load_all(conn)
+    event_id = load.resolve(conn, "event", "src", "e1")
+    before = tuple(conn.execute("SELECT * FROM events").fetchone())
+    load.link_event(conn, "mirror", "9001", event_id)
+    assert load.resolve(conn, "event", "mirror", "9001") == event_id
+    assert tuple(conn.execute("SELECT * FROM events").fetchone()) == before
