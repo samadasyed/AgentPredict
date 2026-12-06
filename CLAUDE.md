@@ -24,8 +24,10 @@ current. The legacy containers are still there: `ap-dash` stopped, the other
 five running and unused. **Never stop, restart, rebuild, or deploy any `ap-*`
 container without the owner's explicit approval.** A change to the site
 reaches visitors only through `ops/web/build.sh` and then
-`ops/web/release.sh --yes-switch-production` (see `ops/README.md`), which
-needs that approval each time. Do not run the legacy `scripts/deploy.sh`: it
+`ops/web/release.sh --yes-switch-production` (see `ops/README.md`). The
+owner gave standing permission for such releases of merged work on
+2026-12-06, on condition that he is notified each time of what was released;
+everything else that touches the `ap-*` containers still needs his word. Do not run the legacy `scripts/deploy.sh`: it
 would start the old dashboard beside the new site. Other projects on this server (`~/AutoGetCracked*`,
 `~/StudyLoop`, `/srv/studyloop`) are out of bounds.
 

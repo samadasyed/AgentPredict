@@ -82,11 +82,15 @@ database the timers keep current and writes nothing.
 | `preview.sh start\|stop` | Runs the candidate on `127.0.0.1:8611` only | no |
 | `cutover.sh` | The first switch: stops the legacy `ap-dash` container (kept, not removed) and starts `ap-web` answering to the same name | **yes** |
 | `release.sh` | Later updates: replaces `ap-web` with a new image; starts the previous image again if the new one does not answer | **yes** |
-| `rollback.sh` | Removes `ap-web` and starts `ap-dash` again | **yes** |
+| `rollback.sh` | Removes `ap-web` and starts `ap-dash` again, with the rest of the legacy stack if it was retired | **yes** |
+| `retire-legacy.sh` | Stops the five legacy containers nothing reaches any more (kept, restart policy `no`) | **yes** |
 
-The three that touch the live site only describe what they would do unless
+Those that touch the live site only describe what they would do unless
 given `--yes-switch-production`. **Run them with that flag only when the
-owner has said so.**
+owner has said so.** What the owner has said (2026-12-06): `release.sh` may
+be run for work that is merged, without asking, as long as he is sent a
+notification saying what was released; the legacy containers may be retired
+after a few quiet days on v2. A rollback still needs his word.
 
 Why no change at Cloudflare is needed: the tunnel sends
 `agentpredictmma.com` to `http://ap-dash:80` on the container network
