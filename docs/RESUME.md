@@ -11,10 +11,10 @@ a backtested model → frozen, hash-chained forecasts beside market prices →
 server-rendered site that grades everyone after each card.
 
 **Time-critical:** get frozen forecasts for **UFC 335 (2026-12-12)** into the
-ledger before the card. Everything needed except the model and the forecast
-job exists.
+ledger before the 12:00 UTC lock that day. What is missing: the model merged
+into `samad`, and the forecast job.
 
-## What exists (all on branch `samad`, local only, ~103 commits, 214 tests green)
+## What exists on branch `samad` (local only; 226 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -22,77 +22,93 @@ job exists.
 | Raw store + polite fetcher | `rawstore`, `fetch` | done |
 | Loader with multi-source linking, ownership, discrepancy queue | `ingest.load` | done |
 | Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
-| Historical bootstrap (Greco UFCStats-layout CSVs) | `ingest.ufcstats_csv`, `ap ingest-csv` | done; 9,013 fights loaded |
+| Historical bootstrap (UFCStats-layout CSVs) | `ingest.ufcstats_csv`, `ap ingest-csv` | done |
 | Schedule + results from Wikipedia | `ingest.wikipedia`, `ingest.schedule_sync`, `ap sync-schedule` | done; live run OK |
-| Polymarket archive | `markets.polymarket`, `markets.archive`, `markets.quality`, `ap sync-markets` | done; live run OK, 10/10 UFC 335 markets matched |
+| Polymarket archive | `markets.*`, `ap sync-markets` | done; live run OK, all UFC 335 markets matched |
 | Forecast ledger (append-only, hash chain) | `ledger` | done; **nothing written yet** |
 | Metrics, bootstrap, odds de-vig, Elo | `evaluation`, `odds`, `ratings.elo` | done |
-| Model, features, backtest vs market | modeling agent's worktree | **in progress** (see below) |
-| Web app | — | **not started** (next) |
+| Website | `agentpredict.web`, `ap serve` | **first version done** (see below) |
+| Model, features, backtest vs market | modeling agent's branch | **not merged** (see below) |
+| Forecast job, grading job | — | **not started** |
 
 Dev database `data/agentpredict.sqlite` (gitignored): 2,802 fighters, 808
-events, 9,027 completed + 49 scheduled fights, 10 markets with snapshots.
-Rebuild from scratch: `ap migrate && ap ingest-csv data/external/greco1899_scrape_ufc_stats
-&& ap sync-schedule --page "UFC_Fight_Night:_Adesanya_vs._Kopylov" && ap sync-schedule && ap sync-markets`.
-A pre-sync backup is at `data/scratch/pre_sync.sqlite`.
+events, 9,027 completed + 49 scheduled fights, 10 Polymarket markets with
+snapshots. Rebuild from scratch:
+`ap migrate && ap ingest-csv data/external/greco1899_scrape_ufc_stats && ap sync-schedule --page "UFC_Fight_Night:_Adesanya_vs._Kopylov" && ap sync-schedule && ap sync-markets`.
+A backup from before the first Wikipedia sync is at `data/scratch/pre_sync.sqlite`.
 
-Migration number ranges: 0001–0009 main line (0008 next free), 0010–0019
-modeling agent.
+Migration numbers: 0001–0009 main line (0008 is next free), 0010–0019
+modeling branch.
 
-## Background agents (may still be running; results arrive as notifications)
+## Website (`src/agentpredict/web/`)
 
-1. **Modeling agent** — isolated git worktree
-   `.claude/worktrees/agent-a31caa2a393807303` (branch
-   `worktree-agent-a31caa2a393807303`, forked from `samad` at `10295cc`'s
-   parent line). Building: historical moneylines (migration 0010, Kaggle
-   mdabbert), Glicko, leak-free features, antisymmetric models, walk-forward
-   backtest vs market, `forecast_matchup(...)`, `docs/MODEL.md`,
-   `docs/BENCHMARKS.md`, EXPERIMENTS E-002+. **To integrate:** read its final
-   report, run its tests, review the diff (`git diff samad...<branch>`), then
-   rebase/merge into `samad`. Expect conflicts in `ingest/identity.py` /
-   `cli.py` (both sides changed them) — keep main-line identity logic.
-2. **Local-inference agent** — writes `docs/research/local-inference.md` and
-   `research/local_inference/` (currently untracked; commit when it reports).
-3. System audit — **finished**, committed as `docs/research/system-audit.md`.
+FastAPI + Jinja2, no build step, no client framework. `ap serve` binds
+127.0.0.1:8600. Pages: `/` (next card with forecast bars beside the market),
+`/events`, `/events/<slug>`, `/events/<slug>/<a>-vs-<b>` (one canonical order,
+the other redirects), `/fighters/<slug>`, `/rankings/<division>`,
+`/scoreboard`, `/methodology`, `/about`, `/search`, plus `robots.txt`,
+`sitemap.xml`, `healthz`. Charts are server-generated SVG. CSP is
+`default-src 'self'`; there are no inline scripts or styles.
 
-If an agent's output is missing after a restart, it was interrupted: check the
+Forecast shown for a bout, in order of preference: the latest ledger entry per
+forecaster issued before the lock → the live Polymarket view → the results-only
+Elo number, labelled "Rating est." and never graded.
+
+Screenshots: `docs/screenshots/before/` (legacy site) and `after/`.
+
+Still to do on the site:
+- Replace `web/ratingbook.py` (in-memory Elo) with the modeling branch's
+  `fighter_current_rating` / `fighter_rating_history` tables, and show
+  `forecast_matchup`'s factor breakdown on the bout page.
+- A fighter's division is taken from their last bout (a fighter moving up
+  shows under the old division) — prefer the scheduled bout's division.
+- Fighter index page, ledger CSV download, Atom feed, ICS calendar.
+- Calibration chart has only been exercised with test data.
+- The font stack names IBM Plex Sans but does not ship it; self-host (OFL) or
+  drop it.
+- Dark theme and the event page have not been screenshot-reviewed.
+
+## Background agents
+
+1. **Modeling agent** — git worktree
+   `.claude/worktrees/agent-a31caa2a393807303`, branch
+   `worktree-agent-a31caa2a393807303`. So far: historical moneylines
+   (migration 0010, `ap load-odds`), Glicko, leak-free symmetric features,
+   logistic / boosted / blend models, walk-forward backtest, rating tables,
+   deterministic training artifacts, `modeling.production.forecast_matchup`,
+   `ap rate` / `ap backtest` / `ap train`. Still writing a method-of-victory
+   model and its docs when this page was written.
+   **To integrate:** bring its own commits across with `git cherry-pick`
+   (everything from "feat(db): add historical_moneylines table…" onward on
+   that branch), not a merge. Expect conflicts in `ingest/identity.py` and
+   `cli.py`; keep the main-line identity logic and add its commands beside
+   `serve`. Then run the full suite, apply migrations 0010+ to the dev
+   database, and record the backtest honestly in `EXPERIMENTS.md` /
+   `BENCHMARKS.md`.
+2. **Local-inference agent** — writing `docs/research/local-inference.md` and
+   `research/local_inference/` (untracked; review and commit when it reports).
+
+If an agent's output is missing after a restart, it was interrupted: check its
 worktree's `git log`, keep what is committed, and redo the rest.
 
 ## Next steps (in order)
 
-1. **Web app** (FastAPI + Jinja2, `src/agentpredict/web/`): design tokens and
-   base layout; home (next card with forecast bars), event, bout, fighter,
-   rankings, scoreboard/track record, methodology, search; robots.txt,
-   sitemap, schema.org. Screenshot with `scripts/shoot.py` at desktop and
-   mobile widths into `docs/screenshots/after/`. Bind dev server to 127.0.0.1 only.
-2. **Integrate the model** when the agent reports; record results honestly in
-   EXPERIMENTS/BENCHMARKS.
-3. **Forecast job** (`ap forecast`): for each scheduled bout write
-   `model/<version>` and, where `markets.quality` says the quote is firm,
-   `market/polymarket` to the ledger; publish the ledger head (git-committed
-   checkpoint file; OpenTimestamps if free and simple). Run before 2026-12-12.
-4. **Grading job**: after results sync, compute per-forecaster metrics for the
-   scoreboard.
-5. Ops packaging for v2 (systemd user timers for sync jobs, backup of
-   SQLite + ledger, health/monitoring, CI workflow). **No deploy without approval.**
-6. Docs still to write: `ROADMAP.md`, `PROGRESS.md`, `DATA_SOURCES.md`,
-   `COSTS.md` (distil from `docs/research/*`).
-7. Later: Polymarket 1-minute history backfill (retention is not guaranteed),
+1. **Integrate the model** (above).
+2. **Forecast job** (`ap forecast`): for each scheduled bout before the lock,
+   append `model/<artifact>` from `forecast_matchup` and, where
+   `markets.quality` says the quote is firm, `market/polymarket`; re-issue only
+   on a material change; write a `ledger_checkpoints` row and publish the head
+   (a committed checkpoint file; OpenTimestamps if free and simple).
+   **Run before UFC 335.** Ledger timestamps are always the real time of issue.
+3. **Grading job**: after results sync, compute per-forecaster metrics; the
+   scoreboard page already reads graded forecasts from the ledger.
+4. Ops packaging for v2: systemd user timers for the two sync jobs and the
+   forecast job, SQLite + ledger backup, health monitoring, CI workflow.
+   **No deploy without approval.**
+5. Docs still to write: `ROADMAP.md`, `PROGRESS.md`, `BENCHMARKS.md`, `MODEL.md`.
+6. Later: Polymarket 1-minute history backfill (retention is not guaranteed),
    Wikipedia fighter record tables (pre-UFC records), Wikidata crosswalk,
-   template or local-LLM previews, feeds/ICS, open-data export.
-
-## Decisions made this session that are not yet in DECISIONS.md
-
-- ufcstats.com is behind a JS proof-of-work wall; **we do not bypass it**.
-  Schedule/results come from Wikipedia, prices from Polymarket; historical
-  per-round stats were bootstrapped from the Greco1899 CSV mirror for
-  development only. The ongoing stats-source policy is an owner decision.
-- First source to describe an entity owns it; others fill gaps; conflicts go
-  to `data_discrepancies`. Stored fighter A/B order is permanent (ledger
-  `prob_a` depends on it). Bouts first seen with a result are stored in name
-  order so the listing order cannot encode the winner.
-- A Polymarket quote counts as a market forecast only if spread ≤ 0.04 and
-  volume ≥ $1,000 (`markets.quality`).
+   template or local-LLM previews, open-data export.
 
 ## Git
 
@@ -111,9 +127,11 @@ availability over the retained logs. Not being patched; v2 replaces it.
 
 1. Push `samad` and open a PR to `main`.
 2. Production cutover v1 → v2 when v2 is ready.
-3. Stats-source policy: third-party mirrors of ufcstats data vs clean-only
-   (Wikipedia + Wikidata) vs paid BALLDONTLIE ($9.99–39.99/mo).
-4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them).
+3. Statistics for new fights: third-party mirrors vs clean-only (Wikipedia +
+   Wikidata) vs paid BALLDONTLIE, which has no per-round figures at any tier
+   (`DATA_SOURCES.md`).
+4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the
+   Pinecone plan is not billing (`COSTS.md`).
 5. Polymarket price redisplay: fine for a free site by common practice; get
    written confirmation before monetising.
-6. Any spending (none required so far).
+6. Any spending (none required so far; ranked options in `COSTS.md`).
