@@ -317,3 +317,73 @@ def test_a_folder_among_the_static_files_does_not_break_the_site(tmp_path, conn,
     (static / "site.css").write_text("body{}")
     monkeypatch.setattr(web_app, "HERE", tmp_path / "web")
     assert len(web_app._asset_version()) == 10
+
+
+def test_report_card_page_reads_the_stored_card(client, conn):
+    from agentpredict import grading
+
+    assert client.get("/events/ufc-2-middle-card/report").status_code == 404      # nothing stored
+    freeze(conn, "f3", "model/logistic-v1", 0.30, 2026, 8, 31, 9)       # Ali won: a miss
+    freeze(conn, "f3", "market/polymarket", 0.65, 2026, 8, 31, 10)
+    report = grading.grade_due(conn, now=datetime(2026, 12, 6, 12, tzinfo=UTC))
+    assert report.cards_stored == ["UFC 2: Middle Card (revision 1)"]
+
+    page = client.get("/events/ufc-2-middle-card/report")
+    assert page.status_code == 200
+    text = page.text
+    assert "Polymarket picked the winner in the one bout it forecast." in text
+    assert "Model logistic-v1 missed the winner in the one bout it forecast." in text
+    assert "On the one bout both forecast, Polymarket did better than Model logistic-v1" in text
+    assert "One card is a small sample" in text
+    assert 'missed: </span>30%</td>' in text and '<td class="num strong">65%</td>' in text
+    assert ">Market</th>" in text and ">Model</th>" in text              # short column headings
+    assert "Model logistic-v1 gave Ali Alpha 30% against Dan Delta; Ali Alpha won by knockout." in text
+    assert 'rel="canonical" href="https://example.test/events/ufc-2-middle-card/report"' in text
+    entry = conn.execute("SELECT entry_hash FROM forecasts ORDER BY forecast_id").fetchone()[0]
+    assert entry[:16] in text                                            # traceable to the ledger
+
+    assert 'href="/events/ufc-2-middle-card/report"' in client.get("/events/ufc-2-middle-card").text
+    board = client.get("/scoreboard").text
+    assert "Report cards" in board and "Polymarket 1 of 1 · Model logistic-v1 0 of 1" in board
+    assert "/events/ufc-2-middle-card/report</loc>" in client.get("/sitemap.xml").text
+    assert "Report card" not in client.get("/events/ufc-1-old-card").text          # no card, no link
+
+
+def test_report_card_text_follows_the_numbers():
+    from agentpredict.grading import StoredCard
+    from agentpredict.web import reportcard
+
+    def card(forecasters, head_to_head=(), bouts=()):
+        return StoredCard(1, 1, "2026-12-13T09:00:00Z", {
+            "event": {"event_id": 1, "slug": "e", "name": "E", "date": "2026-12-12"},
+            "lock": "2026-12-12T12:00:00Z", "bouts": list(bouts),
+            "forecasters": list(forecasters), "head_to_head": list(head_to_head)}, "0" * 64)
+
+    def bout(fight_id, graded=True):
+        return {"fight_id": fight_id, "a": {"name": "A", "slug": "a"}, "b": {"name": "B", "slug": "b"},
+                "weight_class": None, "status": "completed", "outcome": "a" if graded else "draw",
+                "method": "U-DEC", "end_round": 3, "end_time_s": 300, "graded": graded,
+                "why_not": None if graded else "draw", "forecasts": []}
+
+    model = {"forecaster": "model/logistic-v1", "bouts": 3, "credit": 2.5, "accuracy": 0.833333,
+             "log_loss": 0.61234, "brier": 0.2}
+    market = {"forecaster": "market/polymarket", "bouts": 2, "credit": 1.0, "accuracy": 0.5,
+              "log_loss": 0.7, "brier": 0.25}
+    pair = {"first": "market/polymarket", "second": "model/logistic-v1", "bouts": 2,
+            "first_log_loss": 0.7, "second_log_loss": 0.55, "first_closer": 0, "second_closer": 2}
+    view = reportcard.view(card([model, market], [pair], [bout(1), bout(2), bout(3), bout(4, False)]))
+
+    assert reportcard.chance(0.498) == "49.8%" and reportcard.chance(0.5) == "50%"
+    assert reportcard.chance(0.47) == "47%"
+    assert view.sentences[0] == "Model logistic-v1 picked 2.5 of 3 winners (log loss 0.612)."
+    assert view.sentences[1] == ("Polymarket picked 1 of 2 winners it forecast, out of 3 decided "
+                                 "on the card (log loss 0.700).")
+    assert view.sentences[2] == ("On the 2 bouts both forecast, Model logistic-v1 did better than "
+                                 "Polymarket (log loss 0.550 against 0.700) and gave the winner "
+                                 "the higher chance in 2 of them.")
+    assert [b["why_not"] for b in view.ungraded] == ["draw"]
+    assert len(view.bouts) == 3 and view.misses == []
+
+    level = {**pair, "first_log_loss": 0.6, "second_log_loss": 0.6002}
+    assert "scored the same" in reportcard.view(card([model, market], [level])).sentences[2]
+    assert reportcard.view(card([])).sentences[0].startswith("No bout on this card could be graded")
