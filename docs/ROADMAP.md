@@ -31,7 +31,7 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
    scoreboard and search pages, and a pass with a screen reader.
 8. Production packaging: the site container and the switch, release and
    rollback scripts are built and rehearsed (`ops/web/`, `ops/README.md`).
-   **The switch itself waits for the owner's yes.** Left: off-machine backup
+   Switched on 2026-12-06 with the owner's yes. Left: off-machine backup
    of the database, and a health check that alerts when a pass fails or the
    site is down (both need the owner to name where copies and alerts go).
 9. CI: tests, lint and the checkpoint check run on every push

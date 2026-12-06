@@ -17,7 +17,7 @@ timer keeps them current until the 12:00 UTC lock, and the ledger heads in
 become public only when they are committed **and pushed**: do that at the
 start of every session, and once more as close to the lock as possible.
 
-## Running on this machine (v2, development database)
+## Running on this machine (v2: this is production since 2026-12-06)
 
 | What | How to see it | How to stop it |
 |---|---|---|
@@ -35,7 +35,13 @@ steps: `ops/README.md`.
 **Session routine:** if `git status` shows `ledger/checkpoints.jsonl`
 modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
 
-No web server is left running. `ap serve` starts one on 127.0.0.1:8600.
+The public site is the container `ap-web` (image
+`localhost/agentpredict-web:live`, built from commit 396c115), also
+reachable on this machine at `127.0.0.1:8610`. It reads the same database
+the timers write, so data changes show up by themselves; **code and wording
+changes do not until a release** (`ops/web/release.sh`, owner's approval).
+For development, `ap serve` starts a copy of the working tree on
+127.0.0.1:8600; none is left running.
 
 ## What exists on branch `samad` (454 tests green, ruff clean)
 
@@ -140,10 +146,11 @@ its branch can be removed.
    morning after the card, open `/events/ufc-335-oliveira-vs-lopes/report`
    (`ap serve`) and check it against the results and the scoreboard: this
    is the first real report card, built so far only on made-up results.
-2. Production switch: packaged and rehearsed (`ops/web/`). When the owner
-   says yes: `ops/web/build.sh`, look at `ops/web/preview.sh start`, then
-   `ops/web/cutover.sh --yes-switch-production`. **Not before.** After it,
-   site changes go live through `ops/web/release.sh`.
+2. Production: switched to v2 on 2026-12-06 13:47 local (19:47 UTC) with
+   the owner's approval. Watch the first days: `podman logs --since 1h
+   ap-web`, the refresh journal, and the public `/healthz`. Open: an
+   off-machine backup, alerts, and stopping the five unused legacy
+   containers (each needs the owner).
 3. What is left of roadmap 7.
 4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
    booked fighters have no height, reach or birth date.
@@ -162,20 +169,20 @@ its branch can be removed.
 - CI (`.github/workflows/ci.yml`) runs on every push: check its result
   after pushing.
 
-## Production (legacy v1) — untouched
+## Legacy v1 — replaced, kept for rollback
 
-Containers `ap-*` keep running. Known faults (details in
-`docs/research/system-audit.md`): Gemini credits exhausted since 2026-10-04
-(AI panel dead, `/health` green), gRPC reconnect loop, BallDontLie paid tier
-lapsed (live stats 401), stale card on the home page, no monitoring, 78%
-availability over the retained logs. Not being patched; v2 replaces it.
+`ap-dash` (the old dashboard) is stopped with its restart policy set to
+`no`; `ops/web/rollback.sh --yes-switch-production` would bring it back.
+`ap-engine`, `ap-rag`, `ap-gateway`, `ap-pm` and `ap-mma` still run and serve
+nobody. Its faults are in `docs/research/system-audit.md`; it is not being
+patched.
 
 ## Pending approvals (ask the owner; do not act without a yes)
 
 1. (Done: pushed and merged.)
-2. Production cutover v1 → v2: v2 is ready and the switch is scripted
-   (asked 2026-12-06; waiting for a yes). Stopping the other legacy
-   containers afterwards is a second, separate yes.
+2. (Done 2026-12-06: the owner said "Switch it".) Still to ask: stopping
+   the five unused legacy containers after a few quiet days; whether site
+   releases need a yes each time or may be made as work is merged.
 3. (Decided 2026-12-06: third-party mirror, D-014. Look at the licensing
    again before the site charges anyone.)
 4. Let Gemini / Pinecone / BallDontLie lapse (v2 uses none of them); check the
