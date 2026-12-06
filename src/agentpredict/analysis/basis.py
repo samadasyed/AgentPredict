@@ -9,8 +9,9 @@ the gap between model and market, who is older and by how much, how many of
 the last five were won. The language model was measured getting subtractions
 and counts wrong and nothing else (D-012), so it is never asked for one.
 
-Percentages are stored the way the site prints them (``web.fmt.pct``). A
-difference in points is the difference between two printed percentages, so a
+Probabilities are stored the way the site prints them (``web.fmt.pct``); a
+share of what happened, such as takedown defence, is rounded plainly, because
+0% and 100% are real values there. A difference in points is the difference between two printed percentages, so a
 reader who subtracts the numbers in a note gets the number the note states;
 it can differ by one from the card table's gap column, which rounds after
 subtracting.
