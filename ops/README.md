@@ -1,7 +1,8 @@
 # Operations (v2 platform)
 
-How the v2 data stays current without anyone watching it, and how the v2
-site is put on the public address. The timers touch nothing that is live.
+How the v2 data stays current and its ledger checkpoints reach GitHub
+without anyone watching, and how the v2 site is put on the public address.
+The timers touch nothing that is live.
 The scripts in `ops/web/` that do are marked below and need the owner's
 approval each time.
 
@@ -26,7 +27,8 @@ A second, lighter timer (`agentpredict-prices.timer`, every ten minutes, `ops/pr
 runs step 5 alone, and only from the day before a card to the day after it:
 that is when prices move. On any other day it exits without a request. It
 skips its turn while a full pass is running. `ops/install-timer.sh` installs
-both timers and `ops/uninstall-timer.sh` removes both.
+these two timers and the publish timer below, and `ops/uninstall-timer.sh`
+removes all three.
 
 A pass takes about ten seconds when no note is due and up to a few minutes
 when notes are written (measured at 31 to 35 seconds for each attempt at
@@ -47,13 +49,40 @@ Step 7 appends to the ledger only when a forecast is new or has moved by at
 least 0.01, and never for a bout past its lock (12:00 UTC on the day of the
 card). When the ledger grows, one line is appended to
 `ledger/checkpoints.jsonl`. **That file only proves anything once it is
-committed and pushed**: the timer does not commit or push.
+committed and pushed**, which the publish timer does (next section); the
+pass itself never commits or pushes.
 
 Settings (environment variables, all optional): `AP_DATA_DIR`,
 `AP_CHECKPOINTS`, `AP_SCHEDULE_MAX_AGE_MINUTES` (default 360),
 `AP_BACKUPS_KEPT` (default 14), `AP_OLLAMA_URL` (default
 `http://127.0.0.1:11434`), `AP_ANALYSIS_MODEL` (default
 `gemma4:26b-a4b-it-qat`).
+
+## Publishing the checkpoints
+
+`ops/publish.sh --merge` runs twice a day (`agentpredict-publish.timer`:
+11:56 and 23:56 UTC, the first four minutes before the lock on the day of a
+card). It needs no session and nobody watching:
+
+1. If `ledger/checkpoints.jsonl` has new lines, it commits that file and no
+   other, after checking that every line is complete and that no line
+   already committed was changed.
+2. It pushes the work branch (`samad`), never with force. Commits a session
+   made there and did not push go out with it.
+3. If the checkpoint file is then the only difference between `samad` and
+   `main`, it opens a pull request, waits for CI (five minutes at most) and
+   merges it. If anything else differs it stops after the push: code reaches
+   `main` only through a pull request somebody made.
+
+It does nothing, and says why, when the working copy is on another branch
+or in the middle of a merge or rebase (exit 3), and it leaves alone whatever
+else is modified or staged there. A failed step (exit 1) is tried again at
+the next run; `systemctl --user --failed` and
+`journalctl --user -u agentpredict-publish.service -n 30` show it. It uses
+the login `gh` already has on this machine. `ops/publish.sh --dry-run
+--merge` says what a run would do. Settings: `AP_PUBLISH_BRANCH` (default
+`samad`), `AP_PUBLISH_BASE` (`main`), `AP_PUBLISH_REMOTE` (`origin`),
+`AP_PUBLISH_WAIT` (seconds to wait for CI, 300).
 
 ## The timer
 
@@ -65,7 +94,7 @@ repository is at `~/AgentPredict`.
 
 ```bash
 ops/install-timer.sh                                   # link, enable, start
-systemctl --user list-timers agentpredict-refresh.timer
+systemctl --user list-timers 'agentpredict-*'
 journalctl --user -u agentpredict-refresh.service -n 50
 systemctl --user start agentpredict-refresh.service    # run one pass now
 ops/uninstall-timer.sh                                 # stop and remove

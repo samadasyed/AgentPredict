@@ -14,8 +14,9 @@ server-rendered site that grades everyone after each card.
 forecasts for every open bout and firm market prices are in the ledger, a
 timer keeps them current until the 12:00 UTC lock, and the ledger heads in
 `ledger/checkpoints.jsonl` are public on GitHub. New lines in that file
-become public only when they are committed **and pushed**: do that at the
-start of every session, and once more as close to the lock as possible.
+become public only when they are committed **and pushed**: a timer on this
+machine does that twice a day, the first time four minutes before the lock
+(`ops/publish.sh`, see `ops/README.md`).
 
 ## Running on this machine (v2: this is production since 2026-12-06)
 
@@ -23,17 +24,25 @@ start of every session, and once more as close to the lock as possible.
 |---|---|---|
 | Refresh timer: hourly at :07 and at 11:50 UTC | `systemctl --user list-timers 'agentpredict-*'`; `journalctl --user -u agentpredict-refresh.service -n 30` | `ops/uninstall-timer.sh` (removes both) |
 | Price timer: every ten minutes, acts only from the day before a card to the day after | `journalctl --user -u agentpredict-prices.service -n 30` | same |
+| Publish timer: 11:56 and 23:56 UTC. Commits new checkpoint lines, pushes `samad`, merges into `main` when nothing else differs | `journalctl --user -u agentpredict-publish.service -n 30`; `systemctl --user --failed` | same |
 
 Each pass (`ops/refresh.sh`, about ten seconds, a few minutes when notes
 are written) verifies the ledger, syncs the schedule, statistics and prices,
 rebuilds ratings, issues forecasts, appends a checkpoint line when the ledger
 grew, writes up to three AI notes with the local model, stores report cards
 for finished cards, and takes one verified snapshot a day into
-`data/backups/` (14 kept). It never commits or pushes. Details and restore
-steps: `ops/README.md`.
+`data/backups/` (14 kept). It never commits or pushes; the publish timer
+does, for the checkpoint file only. Details and restore steps:
+`ops/README.md`.
 
-**Session routine:** if `git status` shows `ledger/checkpoints.jsonl`
-modified, commit it (`chore(ledger): …`). Check the journal for `FAILED`.
+**Session routine:** check the refresh journal for `FAILED` and
+`systemctl --user --failed` for a publish run that could not push. Leave
+`ledger/checkpoints.jsonl` to the publish timer (committing it by hand is
+harmless, just unnecessary). The timer pushes whatever is committed on
+`samad`, and it merges into `main` by itself only while the checkpoint file
+is the sole difference: open and merge the pull request for any other work
+as before. Keep the working copy on `samad`; on another branch the timer
+skips its turn.
 
 The public site is the container `ap-web` (image
 `localhost/agentpredict-web:live`; `podman ps` shows the build it runs), also
@@ -144,7 +153,8 @@ its branch can be removed.
 
 ## Next steps (in order)
 
-1. **UFC 335:** commit and push checkpoint lines as they appear. The
+1. **UFC 335:** the publish timer pushes the checkpoint lines, the last
+   time at 11:56 UTC on the day; check on the day that it did. The
    morning after the card, open `/events/ufc-335-oliveira-vs-lopes/report`
    (`ap serve`) and check it against the results and the scoreboard: this
    is the first real report card, built so far only on made-up results.

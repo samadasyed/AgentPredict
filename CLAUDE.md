@@ -63,8 +63,9 @@ would start the old dashboard beside the new site. Other projects on this server
   recorded in `docs/EXPERIMENTS.md`; keep unfavourable results.
 - **The ledger is permanent**: `forecasts` rows are never edited or deleted,
   and the database holding them is never rebuilt from scratch. A refresh
-  timer appends to it hourly; if `ledger/checkpoints.jsonl` is modified,
-  commit it.
+  timer appends to it hourly, and a second timer commits and pushes new
+  lines of `ledger/checkpoints.jsonl` twice a day (`ops/publish.sh`): keep
+  the working copy on `samad` so it can.
 - **No leakage**: any feature for a fight may use only information available
   before that fight's date. Scraped "career averages" are as-of-today and must
   never be used as historical features — recompute from per-fight stats.
