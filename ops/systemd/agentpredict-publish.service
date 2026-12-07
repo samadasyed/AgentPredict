@@ -1,0 +1,14 @@
+[Unit]
+Description=AgentPredict: commit and push new ledger checkpoints, merge them into main
+Documentation=file:%h/AgentPredict/ops/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/AgentPredict
+ExecStart=%h/AgentPredict/ops/publish.sh --merge
+# Exit 1: a step failed. Exit 3: the working copy was on another branch or
+# mid-merge. Either way nothing is lost and the next run tries again.
+TimeoutStartSec=15min
+Nice=10

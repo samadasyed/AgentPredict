@@ -1,0 +1,13 @@
+[Unit]
+Description=AgentPredict: publish the ledger checkpoints twice a day, once just before the forecast lock
+
+[Timer]
+# Forecasts lock at 12:00 UTC on the day of a card. The 11:50 UTC pass has
+# written its checkpoint by 11:56, and the push takes a few seconds.
+OnCalendar=*-*-* 11:56:00 UTC
+OnCalendar=*-*-* 23:56:00 UTC
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
