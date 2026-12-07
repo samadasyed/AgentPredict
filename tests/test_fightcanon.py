@@ -17,6 +17,42 @@ def test_urls_name_the_promotion_in_hex_and_the_ids_plainly():
     assert fightcanon.event_list_url() == "https://db.fightcanon.com/v1/events/p/554643.json"
     assert fightcanon.event_url("61988") == "https://db.fightcanon.com/v1/e/61988.json"
     assert fightcanon.fighter_url("7") == "https://db.fightcanon.com/v1/f/7.json"
+    assert fightcanon.search_url("va") == "https://db.fightcanon.com/v1/sf/7661.json"
+    assert fightcanon.meta_url() == "https://db.fightcanon.com/v1/meta.json"
+
+
+def test_names_are_searched_by_word_without_accents_or_case():
+    assert fightcanon.name_words("Íris Conceição-Lund Jr.") == {"iris", "conceicao", "lund", "jr"}
+    assert fightcanon.name_words(None) == frozenset()
+
+
+@pytest.mark.parametrize("word, prefix", [
+    ("li", "li"),               # nothing split: the two-letter file has everyone
+    ("alvarez", "alv"),         # 'al' is split, 'alv' is not
+    ("alexa", "alexa"),
+    ("alex", None),             # the word is itself a split prefix: its file is cut short
+    ("x", None),
+])
+def test_the_search_file_for_a_word_is_the_deepest_one_that_is_complete(word, prefix):
+    assert fightcanon.search_prefix(word, frozenset({"al", "ale", "alex"})) == prefix
+
+
+def test_search_files_give_candidates_and_a_split_one_is_refused():
+    hits = fightcanon.parse_search(files.search((701, "Noor V. Vantongeren", "noor v vantongeren")))
+    assert [(h.key, h.name, sorted(h.words), h.fights) for h in hits] == [
+        ("701", "Noor V. Vantongeren", ["noor", "v", "vantongeren"], 9)]
+    with pytest.raises(fightcanon.FormatError):
+        fightcanon.parse_search(files.search((701, "Noor Vantongeren", "noor vantongeren"), split=True))
+    assert fightcanon.parse_search_splits(files.meta("al", "ale")) == {"al", "ale"}
+    with pytest.raises(fightcanon.FormatError):
+        fightcanon.parse_search_splits("{}")
+
+
+def test_fighter_file_gives_the_date_of_the_last_bout_anywhere():
+    file = fightcanon.parse_fighter(files.fighter(7, "Ada Quill", fought=("2026-09-01", "2025-02-14")))
+    assert file.last_fight == date(2026, 9, 1)
+    assert fightcanon.parse_fighter(files.fighter(7, "Ada Quill")).last_fight is None
+    assert fightcanon.parse_fighter(files.fighter(7, "Ada Quill", fought=("2019", None))).last_fight is None
 
 
 def test_event_list_rows_become_dated_events():

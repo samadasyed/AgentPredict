@@ -3,11 +3,15 @@
 fight-canon-db (https://github.com/jadevit/fight-canon-db) is a third party's
 compiled MMA database. Besides a large SQLite file it publishes one small JSON
 document per event and per fighter, rebuilt daily, at ``db.fightcanon.com/v1/``.
-We read three of them:
+We read these:
 
 * ``events/p/<promotion in hex>.json`` — the promotion's events, newest first;
 * ``e/<event id>.json`` — one card: bouts, results and per-round statistics;
-* ``f/<fighter id>.json`` — one fighter's measurements and other sources' ids.
+* ``f/<fighter id>.json`` — one fighter's measurements and other sources' ids;
+* ``sf/<prefix in hex>.json`` — the name search: every fighter with a word
+  starting with the prefix in any name they go by. A prefix with too many
+  matches is split a letter deeper and its own file is then incomplete;
+  ``meta.json`` lists the prefixes that are split.
 
 This module only parses. What is done with the result is decided in
 :mod:`agentpredict.ingest.stats_sync`, and the reasons this source is used at
@@ -22,6 +26,8 @@ already held. A value the source did not record is ``null``, never ``0``.
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
 
@@ -29,9 +35,10 @@ from agentpredict import normalize as n
 from agentpredict.ingest.records import FighterRecord, RoundStats
 
 __all__ = [
-    "SOURCE", "BASE_URL", "STATS_CREW", "ListedEvent", "Bout", "Card", "FighterFile",
-    "event_list_url", "event_url", "fighter_url", "parse_event_list", "parse_event",
-    "parse_fighter", "FormatError",
+    "SOURCE", "BASE_URL", "STATS_CREW", "ListedEvent", "Bout", "Card", "FighterFile", "SearchHit",
+    "event_list_url", "event_url", "fighter_url", "meta_url", "search_url", "parse_event_list",
+    "parse_event", "parse_fighter", "parse_search", "parse_search_splits", "name_words",
+    "search_prefix", "FormatError",
 ]
 
 SOURCE = "fightcanon"
@@ -101,6 +108,15 @@ class Card:
 class FighterFile:
     record: FighterRecord
     aliases: dict[str, tuple[str, ...]]   # other sources' ids for this fighter
+    last_fight: date | None = None        # their most recent bout anywhere, if the file lists any
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    key: str
+    name: str
+    words: frozenset[str]                 # every word of every name the source knows them by
+    fights: int
 
 
 def event_list_url(promotion: str = "UFC") -> str:
@@ -113,6 +129,32 @@ def event_url(key: str) -> str:
 
 def fighter_url(key: str) -> str:
     return f"{BASE_URL}f/{key}.json"
+
+
+def meta_url() -> str:
+    return f"{BASE_URL}meta.json"
+
+
+def search_url(prefix: str) -> str:
+    return f"{BASE_URL}sf/{prefix.encode().hex()}.json"
+
+
+def name_words(name: str | None) -> frozenset[str]:
+    """A name as the words the search indexes it under: accents dropped, lower case."""
+    decomposed = unicodedata.normalize("NFD", name or "")
+    plain = "".join(c for c in decomposed if not 0x300 <= ord(c) <= 0x36F).lower()
+    return frozenset(re.findall(r"\w+", plain))
+
+
+def search_prefix(word: str, splits: frozenset[str]) -> str | None:
+    """The prefix whose file lists everyone with ``word`` in a name, or None when
+    no single file does (the word is itself a split prefix, or is one letter)."""
+    if len(word) < 2:
+        return None
+    prefix = word[:2]
+    while prefix in splits and len(prefix) < len(word):
+        prefix = word[:len(prefix) + 1]
+    return None if prefix in splits else prefix
 
 
 def _load(text: str) -> dict:
@@ -263,4 +305,36 @@ def parse_fighter(text: str) -> FighterFile:
         weight_lb=number(f.get("weight_lbs")), stance=stance,
     )
     aliases = {source: tuple(str(i) for i in ids) for source, ids in (doc.get("aliases") or {}).items()}
-    return FighterFile(record, aliases)
+    fought = []                           # the history is a cross-check, not something we load
+    try:
+        history = _table(doc, "fights")
+    except (FormatError, ValueError):
+        history = []
+    for row in history:
+        try:
+            fought.append(date.fromisoformat(row["date"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return FighterFile(record, aliases, max(fought, default=None))
+
+
+def parse_search_splits(text: str) -> frozenset[str]:
+    """From ``meta.json``: the fighter-name prefixes whose search file is incomplete."""
+    try:
+        return frozenset(str(prefix) for prefix in _load(text)["splits"]["sf"])
+    except (KeyError, TypeError):
+        raise FormatError("meta.json does not list the split search prefixes") from None
+
+
+def parse_search(text: str) -> list[SearchHit]:
+    doc = _load(text)
+    if doc.get("split") is not False:
+        raise FormatError("a split search file lists only some of its matches")
+    out = []
+    for row in _table({"hits": doc}, "hits"):
+        try:
+            out.append(SearchHit(str(row["fighter_id"]), row["name"],
+                                 frozenset(row["words"].split()), int(row["n"] or 0)))
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise FormatError(f"bad search row {row!r}: {exc}") from None
+    return out
