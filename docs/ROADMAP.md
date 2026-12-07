@@ -8,8 +8,8 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 
 1. Keep forecasts and firm market prices flowing into the ledger until the
    lock (running under the refresh timer).
-2. Publish the ledger head before the card: commit and push
-   `ledger/checkpoints.jsonl` whenever it has new lines.
+2. Publish the ledger head before the card: the publish timer commits and
+   pushes new lines of `ledger/checkpoints.jsonl` (`ops/publish.sh`).
 3. After the card: results sync, the refresh pass stores the report card
    (`ap grade`), and the scoreboard and `/events/<slug>/report` show model
    and market on the same bouts. Built and tested on made-up results; the
