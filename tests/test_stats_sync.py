@@ -185,7 +185,11 @@ class Mirror:
             client=httpx.Client(transport=httpx.MockTransport(handler)),
             sleep=lambda s: None, now=lambda: self.now)
 
-    def publish(self, *, listed=None, cards=(), fighters=()):
+    def publish(self, *, listed=None, cards=(), fighters=(), meta=None, searches=()):
+        if meta is not None:
+            self.files["/v1/meta.json"] = meta
+        for prefix, text in searches:
+            self.files[f"/v1/sf/{prefix.encode().hex()}.json"] = text
         if listed is not None:
             self.files["/v1/events/p/554643.json"] = files.event_list(*listed)
         for key, text in cards:
@@ -322,6 +326,96 @@ def test_a_name_link_that_contradicts_the_historical_id_is_flagged(tmp_path, con
     report = sync.sync_stats(conn, mirror.fetcher, today=TODAY)
     assert any("identity conflict" in w and f"our fighter {other}" in w for w in report.warnings)
     assert load.resolve(conn, "fighter", "ufcstats", "bbbbbbbbbbbbbbbb") == other   # left alone
+
+
+# ── newcomers ────────────────────────────────────────────────────────────────
+
+NOOR = "Noor Vantongeren Jr."
+NOOR_HIT = (701, "Noor V. Vantongeren", "noor v vantongeren")
+
+
+def book(conn, a, b, *, on=date(2026, 12, 12), event="UFC 901"):
+    with conn:
+        load.upsert_event(conn, EventRecord("wikipedia", event, event, on, status="scheduled"))
+        for name in (a, b):
+            load.upsert_fighter(conn, FighterRecord("wikipedia", name, name))
+        load.upsert_fight(conn, FightRecord("wikipedia", f"{a}|{b}", event, a, b, status="scheduled"))
+
+
+def fighter_row(conn, name):
+    return conn.execute("SELECT fighter_id, name, date_of_birth, height_in, reach_in, stance "
+                        "FROM fighters WHERE name = ?", (name,)).fetchone()
+
+
+def test_a_booked_newcomer_is_found_by_name_and_measured(tmp_path, conn):
+    book(conn, NOOR, "Opponent")
+    mirror = Mirror(tmp_path, conn)
+    mirror.publish(
+        meta=files.meta("va"),                           # 'va' is split, so the 'van' file is read
+        searches=[("van", files.search(NOOR_HIT, (702, "Ilse Vandermolen", "ilse vandermolen")))],
+        fighters=[("701", files.fighter(701, "Noor V. Vantongeren", ufcstats="cccccccccccccccc",
+                                        fought=("2026-09-01",)))])
+
+    report = sync.sync_stats(conn, mirror.fetcher, today=TODAY)
+
+    assert mirror.fetched() == ["/v1/meta.json", "/v1/sf/76616e.json", "/v1/f/701.json"]
+    assert (report.newcomers_found, report.fighters_linked, report.measurements_filled) == (1, 1, 1)
+    assert report.loose_matches == [f"Noor V. Vantongeren → {NOOR} (name search)"]
+    assert report.newcomers_waiting == ["Opponent: one word is not enough to search on"]
+    noor = fighter_row(conn, NOOR)                       # our spelling of the name is kept
+    assert tuple(noor)[2:] == ("1994-03-02", 70, 72.5, "Southpaw")
+    assert tuple(conn.execute("SELECT fighter_id, matched_by FROM fighter_xref WHERE source = 'fightcanon' "
+                              "AND source_key = '701'").fetchone()) == (noor["fighter_id"], "name_search")
+    assert load.resolve(conn, "fighter", "ufcstats", "cccccccccccccccc") == noor["fighter_id"]
+
+    before = conn.total_changes
+    sync.sync_stats(conn, mirror.fetcher, today=TODAY)
+    assert mirror.fetched() == [] and conn.total_changes == before
+
+
+def someone_else(conn, source, key):
+    with conn:
+        return load.upsert_fighter(conn, FighterRecord(source, key, "Somebody Else"), match_existing=False)
+
+
+@pytest.mark.parametrize("hits, file, setup, why", [
+    ([], None, None, "not in the source"),
+    ([NOOR_HIT, (703, "Noor Vantongeren", "noor vantongeren")], None, None,
+     "2 fighters in the source carry that name"),
+    ([NOOR_HIT], {"fought": ("2026-09-01",)}, None, "is not known to ufcstats yet"),
+    ([NOOR_HIT], {"ufcstats": "cccccccccccccccc", "fought": ("2019-05-04",)}, None,
+     "has no bout in the last three years"),
+    ([NOOR_HIT], {"ufcstats": "cccccccccccccccc"}, None, "has no bout in the last three years"),
+    ([NOOR_HIT], {"ufcstats": "cccccccccccccccc", "fought": ("2026-09-01",)},
+     ("ufcstats", "cccccccccccccccc"), "has a ufcstats id that another fighter of ours holds"),
+    ([NOOR_HIT], None, ("fightcanon", "701"), "is already linked to another fighter of ours"),
+])
+def test_a_newcomer_is_not_taken_on_a_name_alone(tmp_path, conn, hits, file, setup, why):
+    book(conn, NOOR, "Ben Harrow")
+    if setup:
+        someone_else(conn, *setup)
+    mirror = Mirror(tmp_path, conn)
+    mirror.publish(meta=files.meta(), searches=[("va", files.search(*hits)), ("ha", files.search())],
+                   fighters=[("701", files.fighter(701, "Noor V. Vantongeren", **file))] if file else ())
+
+    report = sync.sync_stats(conn, mirror.fetcher, today=TODAY)
+
+    assert report.newcomers_found == 0 and report.warnings == []
+    assert [line for line in report.newcomers_waiting if line.startswith(NOOR) and why in line]
+    noor = fighter_row(conn, NOOR)
+    assert tuple(noor)[2:] == (None, None, None, None)
+    assert conn.execute("SELECT count(*) FROM fighter_xref WHERE fighter_id = ? AND source <> 'wikipedia'",
+                        (noor["fighter_id"],)).fetchone()[0] == 0
+    if file is None:
+        assert "/v1/f/701.json" not in mirror.fetched()
+
+
+def test_no_name_search_when_its_index_cannot_be_read(tmp_path, conn):
+    book(conn, NOOR, "Ben Harrow")
+    mirror = Mirror(tmp_path, conn)                      # publishes nothing
+    report = sync.sync_stats(conn, mirror.fetcher, today=TODAY)
+    assert mirror.fetched() == ["/v1/meta.json"]
+    assert report.newcomers_found == 0 and "name search not read" in report.warnings[0]
 
 
 def test_cli_prints_the_report(tmp_path, monkeypatch, capsys):

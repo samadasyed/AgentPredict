@@ -54,7 +54,7 @@ and the owner must be notified of what was released).
 For development, `ap serve` starts a copy of the working tree on
 127.0.0.1:8600; none is left running.
 
-## What exists on branch `samad` (455 tests green, ruff clean)
+## What exists on branch `samad` (485 tests green, ruff clean)
 
 | Area | Module | State |
 |---|---|---|
@@ -64,7 +64,7 @@ For development, `ap serve` starts a copy of the working tree on
 | Name identity (exact / reordered / subset / fuzzy tiers) | `ingest.identity` | done |
 | Historical bootstrap (UFCStats-layout CSVs) | `ingest.ufcstats_csv`, `ap ingest-csv` | done |
 | Schedule + results from Wikipedia | `ingest.wikipedia`, `ingest.schedule_sync`, `ap sync-schedule` | done; runs hourly |
-| Statistics and measurements for new bouts (mirror, D-014) | `ingest.fightcanon`, `ingest.stats_sync`, `ap sync-stats` | done; runs hourly; reports bouts still waiting |
+| Statistics and measurements for new bouts (mirror, D-014) | `ingest.fightcanon`, `ingest.stats_sync`, `ap sync-stats` | done; runs hourly; reports bouts still waiting. Booked newcomers are found through the mirror's name search (`newcomers_found`, `newcomers_waiting` in the report) |
 | Polymarket archive | `markets.*`, `ap sync-markets` | done; runs hourly |
 | Market price series for charts (D-015) | `markets.history`, `ap sync-prices` | done; hourly, and every ten minutes around a card |
 | Ratings (Elo, Glicko-style), stored per bout | `ratings`, `ap rate` | done; runs hourly |
@@ -167,8 +167,9 @@ its branch can be removed.
    notify him. Open: an off-machine backup (he asked how big it is: about
    4 MB a copy compressed; waiting for where it should go) and alerts.
 3. What is left of roadmap 7.
-4. Modeling follow-ups (roadmap 11–14). Debutants' measurements first: 11
-   booked fighters have no height, reach or birth date.
+4. Modeling follow-ups (roadmap 11–14). Debutants' measurements are in
+   (2026-12-07). Next: store their pre-UFC records from the same files
+   (migration 0015), then test whether a record helps the model.
 
 ## Git
 

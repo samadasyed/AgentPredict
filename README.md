@@ -140,7 +140,7 @@ by itself if the site does not answer afterwards. Details:
 ## Tests
 
 ```bash
-uv run pytest -q                 # 455 tests
+uv run pytest -q                 # the test suite
 uv run ruff check src tests      # lint
 ```
 

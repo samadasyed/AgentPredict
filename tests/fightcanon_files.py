@@ -52,11 +52,28 @@ def event_list(*events) -> str:
 
 
 def fighter(fighter_id, name, *, dob="1994-03-02", height=70, reach=72.5, stance="Southpaw",
-            ufcstats=None) -> str:
+            ufcstats=None, fought=()) -> str:
+    """``fought``: ISO dates of bouts anywhere, newest first."""
     return json.dumps({
         "fighter": {"fighter_id": fighter_id, "name": name, "nickname": None, "dob": dob,
                     "height_in": height, "reach_in": reach, "weight_lbs": 155, "stance": stance,
                     "nationality": None, "wins": 9, "losses": 2, "draws": 0, "no_contests": 0},
         "aliases": {"ufcstats": [ufcstats]} if ufcstats else {},
-        "fights": {"cols": [], "rows": []}, "stats": {"cols": [], "rows": []},
+        "fights": {"cols": ["date", "event", "promotion", "result", "opp"],
+                   "rows": [[on, "Harbour Fights 12", "Harbour Fights", "W", "Somebody Else"]
+                            for on in fought]},
+        "stats": {"cols": [], "rows": []},
     })
+
+
+def search(*hits, split=False) -> str:
+    """One name-search file. ``hits``: (fighter id, name, every word they are known by)."""
+    return json.dumps({"split": split,
+                       "cols": ["fighter_id", "name", "nickname", "wins", "losses", "draws",
+                                "no_contests", "n", "w", "l", "d", "nc", "words"],
+                       "rows": [[i, name, None, 8, 1, 0, 0, 9, 8, 1, 0, 0, words]
+                                for i, name, words in hits]})
+
+
+def meta(*split_prefixes) -> str:
+    return json.dumps({"stats": {}, "splits": {"sf": list(split_prefixes), "se": []}})

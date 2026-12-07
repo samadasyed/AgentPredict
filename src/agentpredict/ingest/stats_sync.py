@@ -15,7 +15,11 @@ control-time counts. Those come from fight-canon-db's per-event files
    the loader, which adds the statistics, fills missing facts such as the
    referee, and queues any disagreement about the result;
 4. read the fighter file of anyone booked or on those cards whose
-   measurements we lack, or whose name needed a loose match.
+   measurements we lack, or whose name needed a loose match;
+5. look for booked newcomers in the source's name search
+   (:func:`_find_newcomers`). Someone who has never fought on a card of ours
+   cannot be reached through steps 1 to 4, and the source lists no card
+   before it happens.
 
 This pass never creates an event, a bout or a fighter: the schedule has one
 owner, and two sources able to create the same bout is how duplicates start.
@@ -23,7 +27,9 @@ A bout the source has and we cannot place is reported, not loaded.
 
 Names are compared only within one card on one date, so the loose tiers of
 :func:`agentpredict.ingest.identity.match_tier` are safe here in a way they
-would not be across the whole database. Every loose link is reported.
+would not be across the whole database. Every loose link is reported. Step 5
+is the one place a name is matched without a card around it, which is why it
+asks for more: one candidate only, known to the statistics crew, and active.
 """
 
 from __future__ import annotations
@@ -46,6 +52,10 @@ BACKLOG_DAYS = 365     # how far back a bout without statistics is still asked a
 _SETTLED_MAX_AGE = timedelta(hours=24)    # re-read interval for a card that lacks nothing
 _FIGHTER_MAX_AGE = timedelta(days=7)
 _MAX_FIGHTER_FILES = 40                   # per pass; the rest are picked up by the next one
+_SEARCH_MAX_AGE = timedelta(hours=24)     # search files, and a candidate's file until it is taken
+_MAX_NAME_SEARCHES = 12                   # newcomers looked for per pass, nearest card first
+_ACTIVE_DAYS = 3 * 365                    # a namesake whose last bout is older is not taken
+_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 _BIO_COLUMNS = ("date_of_birth", "height_in", "reach_in", "stance")
 
 
@@ -56,6 +66,8 @@ class StatsReport:
     bouts_corrected: int = 0          # bouts whose statistics changed
     fighters_linked: int = 0
     measurements_filled: int = 0      # fighters who gained a birth date, height, reach or stance
+    newcomers_found: int = 0          # booked fighters found in the source by name
+    newcomers_waiting: list[str] = field(default_factory=list)   # looked for, not taken, and why
     waiting: list[str] = field(default_factory=list)        # decided bouts still without statistics
     unplaced: list[str] = field(default_factory=list)       # source bouts we could not match
     loose_matches: list[str] = field(default_factory=list)  # "their name → our name (tier)"
@@ -298,9 +310,16 @@ def sync_stats(conn: sqlite3.Connection, fetcher: Fetcher, *, today: date | None
     statistics is reused before the source is asked again."""
     today = today or date.today()
     report = StatsReport()
+    _read_cards(conn, fetcher, today, max_age, report)
+    _find_newcomers(conn, fetcher, today, report)
+    return report
+
+
+def _read_cards(conn: sqlite3.Connection, fetcher: Fetcher, today: date, max_age: timedelta,
+                report: StatsReport) -> None:
     targets = _targets(conn, today)
     if not targets:
-        return report
+        return
 
     keys = {t["event_id"]: conn.execute(
         "SELECT source_key FROM event_xref WHERE event_id = ? AND source = ?",
@@ -355,4 +374,100 @@ def sync_stats(conn: sqlite3.Connection, fetcher: Fetcher, *, today: date | None
             continue
         with conn:
             _apply_fighter(conn, fighter_id, file, report)
-    return report
+
+
+# ── newcomers ────────────────────────────────────────────────────────────────
+
+
+def _newcomers(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Booked fighters lacking a measurement whom the source has not been matched
+    to and who have no decided bout with us, nearest card first."""
+    return conn.execute(
+        f"""SELECT f.fighter_id, f.name FROM {_PARTICIPANTS} p
+            JOIN fighters f USING (fighter_id) JOIN events e USING (event_id)
+            WHERE p.status = 'scheduled' AND {_LACKS_MEASUREMENT}
+              AND NOT EXISTS (SELECT 1 FROM fighter_xref x
+                              WHERE x.fighter_id = f.fighter_id AND x.source = ?)
+              AND NOT EXISTS (SELECT 1 FROM {_PARTICIPANTS} d
+                              WHERE d.fighter_id = f.fighter_id AND d.status = 'completed')
+            GROUP BY f.fighter_id
+            ORDER BY MIN(e.event_date), f.fighter_id LIMIT ?""",
+        (SOURCE, _MAX_NAME_SEARCHES),
+    ).fetchall()
+
+
+def _search_words(name: str) -> frozenset[str]:
+    return fightcanon.name_words(name) - _NAME_SUFFIXES
+
+
+def _candidate(conn: sqlite3.Connection, fetcher: Fetcher, name: str, splits: frozenset[str],
+               today: date) -> tuple[fightcanon.FighterFile | None, str]:
+    """The source's file for the one fighter ``name`` can only mean, or None and why not.
+
+    Taken only if exactly one fighter in the source carries every word of the
+    name, the statistics crew lists them too (it lists people the UFC has
+    signed, not the thousands of namesakes on regional cards), nobody of ours
+    already holds either id, and their last bout is recent.
+    """
+    wanted = _search_words(name)
+    prefixes = (fightcanon.search_prefix(word, splits)
+                for word in sorted(wanted, key=lambda w: (-len(w), w)))    # longest word: fewest rows
+    prefix = next((p for p in prefixes if p), None)
+    if prefix is None:
+        return None, "no search file covers the name"
+    doc = fetcher.fetch(fightcanon.search_url(prefix), source=SOURCE, kind="search",
+                        max_age=_SEARCH_MAX_AGE)
+    hits = [hit for hit in fightcanon.parse_search(doc.text) if wanted <= hit.words]
+    if not hits:
+        return None, "not in the source"
+    if len(hits) > 1:
+        return None, f"{len(hits)} fighters in the source carry that name"
+    hit = hits[0]
+    if load.resolve(conn, "fighter", SOURCE, hit.key) is not None:
+        return None, f"the source's {hit.name} ({hit.key}) is already linked to another fighter of ours"
+    doc = fetcher.fetch(fightcanon.fighter_url(hit.key), source=SOURCE, kind="fighter",
+                        max_age=_SEARCH_MAX_AGE)
+    file = fightcanon.parse_fighter(doc.text)
+    crew_ids = file.aliases.get(fightcanon.STATS_CREW, ())
+    if not crew_ids:
+        return None, f"the source's {hit.name} ({hit.key}) is not known to {fightcanon.STATS_CREW} yet"
+    if any(load.resolve(conn, "fighter", fightcanon.STATS_CREW, alias) is not None for alias in crew_ids):
+        return None, (f"the source's {hit.name} ({hit.key}) has a {fightcanon.STATS_CREW} id "
+                      "that another fighter of ours holds")
+    if file.last_fight is None or (today - file.last_fight).days > _ACTIVE_DAYS:
+        return None, f"the source's {hit.name} ({hit.key}) has no bout in the last three years"
+    return file, hit.name
+
+
+def _find_newcomers(conn: sqlite3.Connection, fetcher: Fetcher, today: date,
+                    report: StatsReport) -> None:
+    newcomers = []
+    for row in _newcomers(conn):
+        if len(_search_words(row["name"])) < 2:
+            report.newcomers_waiting.append(f"{row['name']}: one word is not enough to search on")
+        else:
+            newcomers.append(row)
+    if not newcomers:
+        return
+    try:
+        doc = fetcher.fetch(fightcanon.meta_url(), source=SOURCE, kind="meta", max_age=_SEARCH_MAX_AGE)
+        splits = fightcanon.parse_search_splits(doc.text)
+    except (FetchError, fightcanon.FormatError) as exc:
+        report.warnings.append(f"name search not read: {exc}")
+        return
+    for row in newcomers:
+        try:
+            file, detail = _candidate(conn, fetcher, row["name"], splits, today)
+        except (FetchError, fightcanon.FormatError) as exc:
+            report.warnings.append(f"{row['name']}: name search failed: {exc}")
+            continue
+        if file is None:
+            report.newcomers_waiting.append(f"{row['name']}: {detail}")
+            continue
+        with conn:
+            load.link_fighter(conn, SOURCE, file.record.key, row["fighter_id"], matched_by="name_search")
+            _apply_fighter(conn, row["fighter_id"], file, report)
+        report.fighters_linked += 1
+        report.newcomers_found += 1
+        if name_key(detail) != name_key(row["name"]):
+            report.loose_matches.append(f"{detail} → {row['name']} (name search)")
