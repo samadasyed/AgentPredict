@@ -134,6 +134,15 @@ hour inside the refresh pass:
   are corrected for about three weeks), older cards of the past year that
   still lack statistics, and the last card of a booked fighter whose
   measurements are missing.
+- A booked fighter with no bout of ours behind them cannot be reached
+  through a card, and the mirror lists no card before it happens. For those
+  the pass reads the mirror's name search (one small file per name prefix)
+  and takes a fighter only when exactly one person in the mirror carries
+  every word of the name, the UFC's own statistics site already lists that
+  person, neither id is held by another fighter of ours, and their last
+  bout anywhere is under three years old. Anyone not taken is listed in the
+  pass's report with the reason. Measured 2026-12-07: all 11 booked
+  newcomers found, none ambiguous.
 - It never creates a bout, an event or a fighter. Wikipedia owns the
   schedule and results; the mirror adds per-round statistics, the referee,
   and a fighter's birth date, height, reach and stance where we have none.
@@ -146,9 +155,10 @@ hour inside the refresh pass:
   each bout's statistics, so one supplier's rows can be found and removed.
 
 **Limits.** The mirror is ten weeks old with one maintainer; if it stops,
-the pass reports the bouts still waiting and nothing else breaks. A fighter
-who has never fought in the UFC is unknown to this pass, so debutants'
-measurements still come only from Wikipedia. Greco1899 had not refreshed
+the pass reports the bouts still waiting and nothing else breaks. A
+newcomer's link rests on a name plus the checks above rather than on a card
+both sources agree on; each one is recorded as `matched_by = 'name_search'`
+in `fighter_xref` so they can be listed and undone. Greco1899 had not refreshed
 since 2026-11-22 when this was written; it remains the second supply of the
 same figures if it resumes. **The licensing position must be looked at
 again before the site charges anyone** (D-014).

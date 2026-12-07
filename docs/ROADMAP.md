@@ -42,8 +42,12 @@ State of each item is in `RESUME.md`; reasons are in `DECISIONS.md` and
 10. Statistics for new bouts: done (`ap sync-stats`, D-014). What is left
     is watching the supply: the pass lists bouts still waiting, and nothing
     alerts yet when that list stops shrinking (item 8).
-11. Pre-UFC records and measurements for debutants (Wikipedia record tables
-    and infoboxes), where the model is weakest and the mirror cannot help.
+11. Debutants, where the model is weakest. Measurements: done, found by
+    name in the mirror inside `ap sync-stats`. Left: their records before
+    the UFC, which the same fighter files carry (wins, losses, each bout
+    with its promotion and method); storing them needs a table, and using
+    them needs a backtest, for which the mirror's full database is the only
+    source of how a record stood on a past date.
 12. Confidence that widens with uncertainty (E-009 follow-up), and a
     market-aware blend published as its own forecaster, since it is the only
     thing that has beaten the closing line in testing.
